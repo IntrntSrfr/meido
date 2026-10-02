@@ -99,8 +99,25 @@ func (s *SessionWrapper) Real() *discordgo.Session {
 	return s.Session
 }
 
-// NewDiscord takes in a token and creates a Discord object.
-func NewDiscord(token string, shards int, logger mio.Logger) *Discord {
+// Option configures a Discord instance before it connects.
+type Option func(*Discord)
+
+// WithIntents replaces the gateway intent mask on every shard, including when zero.
+func WithIntents(intents discordgo.Intent) Option {
+	return func(d *Discord) { d.SetIntents(intents) }
+}
+
+// SetIntents replaces the gateway intent mask on every shard.
+// Call it before Run; changing intents on a running session is not supported.
+func (d *Discord) SetIntents(intents discordgo.Intent) {
+	for _, sess := range d.Sessions {
+		sess.Real().Identify.Intents = intents
+	}
+}
+
+// NewDiscord creates a Discord object with all non-privileged intents by default.
+// Use WithIntents to select an exact mask; privileged intents are opt-in.
+func NewDiscord(token string, shards int, logger mio.Logger, options ...Option) *Discord {
 	logger = logger.Named("Discord")
 	d := &Discord{
 		token:           token,
@@ -111,6 +128,9 @@ func NewDiscord(token string, shards int, logger mio.Logger) *Discord {
 	}
 	discordgo.Logger = discordgoLogger(logger)
 	d.createSessions()
+	for _, option := range options {
+		option(d)
+	}
 	return d
 }
 
@@ -125,7 +145,7 @@ func (d *Discord) createSessions() {
 		s.State.TrackPresences = false
 		s.ShardCount = d.shards
 		s.ShardID = i
-		s.Identify.Intents = discordgo.MakeIntent(discordgo.IntentsAllWithoutPrivileged | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent)
+		s.Identify.Intents = discordgo.IntentsAllWithoutPrivileged
 
 		s.AddHandler(d.onMessageCreate)
 		s.AddHandler(d.onMessageUpdate)

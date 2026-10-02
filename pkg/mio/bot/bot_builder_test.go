@@ -1,0 +1,55 @@
+package bot
+
+import (
+	"testing"
+
+	"github.com/bwmarrin/discordgo"
+	"github.com/intrntsrfr/meido/pkg/mio"
+	"github.com/intrntsrfr/meido/pkg/mio/discord"
+	"github.com/intrntsrfr/meido/pkg/mio/test"
+)
+
+func TestBotBuilderIntents(t *testing.T) {
+	for _, custom := range []bool{false, true} {
+		for _, tc := range []struct {
+			name string
+			mask discordgo.Intent
+		}{
+			{"zero", 0},
+			{"guilds only", discordgo.IntentsGuilds},
+			{"privileged opt in", discordgo.IntentsGuilds | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent},
+		} {
+			t.Run(tc.name+map[bool]string{false: "/new", true: "/custom"}[custom], func(t *testing.T) {
+				cfg := test.NewTestConfig()
+				cfg.Set("shards", 3)
+				b := NewBotBuilder(cfg).WithLogger(mio.NewDiscardLogger()).WithDefaultHandlers().WithIntents(tc.mask)
+				if custom {
+					b.WithDiscord(discord.NewDiscord("test", 3, mio.NewDiscardLogger(), discord.WithIntents(discordgo.IntentsAll)))
+				}
+				built := b.Build()
+				for i, sess := range built.Discord.Sessions {
+					if got := sess.Real().Identify.Intents; got != tc.mask {
+						t.Errorf("shard %d intents = %v, want %v", i, got, tc.mask)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestBotBuilderDefaultIntents(t *testing.T) {
+	b := NewBotBuilder(test.NewTestConfig()).WithLogger(mio.NewDiscardLogger()).WithDefaultHandlers().Build()
+	if got := b.Discord.Sess.Real().Identify.Intents; got != discordgo.IntentsAllWithoutPrivileged {
+		t.Fatalf("default intents = %v, want non-privileged intents", got)
+	}
+}
+
+func TestBotBuilderPreservesCustomIntents(t *testing.T) {
+	d := discord.NewDiscord("test", 2, mio.NewDiscardLogger(), discord.WithIntents(discordgo.IntentsGuilds))
+	b := NewBotBuilder(test.NewTestConfig()).WithDiscord(d).WithDefaultHandlers().Build()
+	for i, sess := range b.Discord.Sessions {
+		if got := sess.Real().Identify.Intents; got != discordgo.IntentsGuilds {
+			t.Errorf("shard %d custom intents overwritten: %v", i, got)
+		}
+	}
+}

@@ -47,3 +47,31 @@ Some ideas for more features include:
 * Autoroles
 
 Ideas for other features are more than welcome!
+
+## Configuring mio gateway intents
+
+Mio defaults to `discordgo.IntentsAllWithoutPrivileged`. Applications must now
+explicitly opt in to privileged intents; Meido itself retains its existing
+Members and Message Content intents.
+
+Select an exact mask when building a bot:
+
+```go
+b := bot.NewBotBuilder(config).
+    WithIntents(discordgo.IntentsGuilds | discordgo.IntentsGuildMessageReactions).
+    Build()
+```
+
+Direct callers can use
+`discord.NewDiscord(token, shards, logger, discord.WithIntents(intents))`.
+An explicit zero mask is supported. Builder `WithIntents` overrides every shard,
+including sessions supplied with `WithDiscord`; without it, custom sessions keep
+their existing mask. Configure intents before connecting.
+
+To retain the previous default, explicitly select
+`discordgo.IntentsAllWithoutPrivileged | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent`.
+The default guild-create handler only requests the full member list when Members
+is enabled. Without that intent, cached member lists and statistics may be incomplete.
+Features that read ordinary guild message content must explicitly enable Message
+Content. Privileged intents must also be enabled for the application in the
+[Discord Developer Portal](https://docs.discord.com/developers/events/gateway#privileged-intents).

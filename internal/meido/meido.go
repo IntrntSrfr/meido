@@ -34,6 +34,7 @@ func New(config *utils.Config, db database.DB) *Meido {
 	logger := newLogger("Meido")
 
 	b := bot.NewBotBuilder(config).
+		WithIntents(discordgo.IntentsAllWithoutPrivileged | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent).
 		WithDefaultHandlers().
 		WithLogger(logger).
 		Build()
