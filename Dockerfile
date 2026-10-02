@@ -1,4 +1,4 @@
-FROM golang:1.23-alpine AS builder
+FROM golang:1.27.1-alpine AS builder
 WORKDIR /app
 
 COPY go.mod go.sum ./
@@ -17,7 +17,7 @@ COPY internal/database/migrations /app/database/migrations
 
 RUN apk add --no-cache curl jq bash
 
-RUN curl -L https://github.com/golang-migrate/migrate/releases/download/v4.18.0/migrate.linux-amd64.tar.gz \
+RUN curl -fL https://github.com/golang-migrate/migrate/releases/download/v4.20.1/migrate.linux-amd64.tar.gz \
     | tar -xz -C /usr/local/bin
 RUN chmod +x /usr/local/bin/migrate
 
