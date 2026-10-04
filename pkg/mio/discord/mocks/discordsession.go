@@ -14,11 +14,14 @@ import (
 )
 
 type DiscordSessionMock struct {
-	token      string
-	shardID    int
-	shardCount int
-	identify   discordgo.Identify
-	state      *discordgo.State
+	responsesMu   sync.Mutex
+	responses     []InteractionCall
+	responseError error
+	token         string
+	shardID       int
+	shardCount    int
+	identify      discordgo.Identify
+	state         *discordgo.State
 
 	handlersMu   sync.RWMutex
 	handlers     map[string][]interface{}
@@ -321,8 +324,4 @@ func (s *DiscordSessionMock) UserChannelCreate(recipientID string, options ...di
 
 func (s *DiscordSessionMock) UpdateStatusComplex(usd discordgo.UpdateStatusData) (err error) {
 	panic("not implemented") // TODO: Implement
-}
-
-func (s *DiscordSessionMock) InteractionRespond(interaction *discordgo.Interaction, resp *discordgo.InteractionResponse, options ...discordgo.RequestOption) error {
-	panic("not implemented")
 }

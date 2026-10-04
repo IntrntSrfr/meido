@@ -3,6 +3,8 @@ package bot
 import (
 	"context"
 
+	"github.com/bwmarrin/discordgo"
+
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/mio/utils"
@@ -41,7 +43,7 @@ func (mp *EventHandler) Listen(ctx context.Context) {
 			if !ok {
 				continue
 			}
-			go mp.HandleInteraction(it)
+			go mp.HandleInteraction(it.WithContext(ctx))
 			go mp.emitter.Emit(&InteractionProcessed{})
 		case <-ctx.Done():
 			return
@@ -57,7 +59,12 @@ func (mp *EventHandler) HandleMessage(msg *discord.DiscordMessage) {
 
 func (mp *EventHandler) HandleInteraction(it *discord.DiscordInteraction) {
 	for _, mod := range mp.modules.Modules {
-		mod.HandleInteraction(it)
+		if mod.HandleInteraction(it) {
+			return
+		}
+	}
+	if it.Interaction.Type == discordgo.InteractionMessageComponent || it.Interaction.Type == discordgo.InteractionModalSubmit {
+		handleInteractionError(mp.logger, it, UserError("This interaction is no longer available."))
 	}
 }
 

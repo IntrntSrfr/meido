@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/intrntsrfr/meido/pkg/mio"
@@ -57,10 +58,19 @@ func (m *ModuleManager) FindPassive(name string) (*ModulePassive, error) {
 }
 
 func (m *ModuleManager) FindApplicationCommand(name string) (*ModuleApplicationCommand, error) {
-	for _, m := range m.Modules {
-		if cmd, err := m.FindApplicationCommand(name); err == nil {
-			return cmd, nil
+	var found *ModuleApplicationCommand
+	for _, mod := range m.Modules {
+		for _, cmd := range mod.ApplicationCommands() {
+			if strings.EqualFold(cmd.Name, name) {
+				if found != nil {
+					return nil, fmt.Errorf("ambiguous application command %q", name)
+				}
+				found = cmd
+			}
 		}
 	}
-	return nil, ErrApplicationCommandNotFound
+	if found == nil {
+		return nil, ErrApplicationCommandNotFound
+	}
+	return found, nil
 }

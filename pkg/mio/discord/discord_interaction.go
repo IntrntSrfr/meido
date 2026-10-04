@@ -1,175 +1,225 @@
 package discord
 
 import (
-	"io"
-	"time"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
 
 	"github.com/bwmarrin/discordgo"
 )
 
-type DiscordInteraction struct {
-	Sess         DiscordSession `json:"-"`
-	Discord      *Discord       `json:"-"`
-	Interaction  *discordgo.Interaction
-	TimeReceived time.Time
-	Shard        int
-}
-
-func (it *DiscordInteraction) ID() string {
-	return it.Interaction.ID
-}
-
-func (it *DiscordInteraction) ChannelID() string {
-	return it.Interaction.ChannelID
-}
-
-func (it *DiscordInteraction) AuthorID() string {
-	if it.Interaction.GuildID == "" {
-		return it.Interaction.User.ID
-	}
-	return it.Interaction.Member.User.ID
-}
-
-func (it *DiscordInteraction) GuildID() string {
-	return it.Interaction.GuildID
-}
-
-func (it *DiscordInteraction) IsDM() bool {
-	return it.Interaction.GuildID == ""
-}
-
-func (it *DiscordInteraction) RespondComplex(data *discordgo.InteractionResponseData, responseType discordgo.InteractionResponseType) error {
-	resp := &discordgo.InteractionResponse{
-		Type: responseType,
-		Data: data,
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) Respond(text string) error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: text,
-		},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) RespondEmpty() error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) UpdateRespose(text string) error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Content: text,
-		},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) RespondEmbed(embed *discordgo.MessageEmbed) error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Embeds: []*discordgo.MessageEmbed{embed},
-		},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) UpdateResposeEmbed(embed *discordgo.MessageEmbed) error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Embeds: []*discordgo.MessageEmbed{embed},
-		},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) RespondEphemeral(text string) error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: text,
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
-func (it *DiscordInteraction) RespondFile(text, name string, reader io.Reader) error {
-	resp := &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: text,
-			Files: []*discordgo.File{{
-				Name:   name,
-				Reader: reader,
-			}},
-		},
-	}
-	return it.Sess.InteractionRespond(it.Interaction, resp)
-}
-
 type DiscordApplicationCommand struct {
 	*DiscordInteraction
-	Data    discordgo.ApplicationCommandInteractionData
-	options map[string]*discordgo.ApplicationCommandInteractionDataOption
+	Data discordgo.ApplicationCommandInteractionData
 }
 
-func (d *DiscordApplicationCommand) Name() string {
-	return d.Data.Name
-}
+func (d *DiscordApplicationCommand) Name() string { return d.Data.Name }
 
-// Options returns a *discordgo.ApplicationCommandInteractionDataOption given
-// by key.
-func (d *DiscordApplicationCommand) Options(key string) (*discordgo.ApplicationCommandInteractionDataOption, bool) {
-	if d.options == nil {
-		d.options = flattenOptions(d.Data.Options)
+// CommandPath includes the command name and selected group/subcommand names.
+func (d *DiscordApplicationCommand) CommandPath() string {
+	path, _ := selectedOptions(d.Data)
+	return strings.Join(path, ":")
+}
+func selectedOptions(data discordgo.ApplicationCommandInteractionData) ([]string, []*discordgo.ApplicationCommandInteractionDataOption) {
+	path := []string{data.Name}
+	options := data.Options
+	for len(options) == 1 && options[0] != nil && (options[0].Type == discordgo.ApplicationCommandOptionSubCommand || options[0].Type == discordgo.ApplicationCommandOptionSubCommandGroup) {
+		path = append(path, options[0].Name)
+		options = options[0].Options
 	}
-	val, ok := d.options[key]
-	return val, ok
+	return path, options
 }
 
-func flattenOptions(options []*discordgo.ApplicationCommandInteractionDataOption) map[string]*discordgo.ApplicationCommandInteractionDataOption {
-	result := make(map[string]*discordgo.ApplicationCommandInteractionDataOption)
-	flattenOptionsImpl(options, result, "")
-	return result
-}
-
-func flattenOptionsImpl(options []*discordgo.ApplicationCommandInteractionDataOption, result map[string]*discordgo.ApplicationCommandInteractionDataOption, prefix string) {
+// Option returns a raw option local to the selected leaf command.
+func (d *DiscordApplicationCommand) Option(name string) (*discordgo.ApplicationCommandInteractionDataOption, bool) {
+	_, options := selectedOptions(d.Data)
 	for _, option := range options {
-		key := prefix + option.Name
-
-		if option.Type == discordgo.ApplicationCommandOptionSubCommand || option.Type == discordgo.ApplicationCommandOptionSubCommandGroup {
-			opt := *option
-			opt.Options = nil
-			result[key] = &opt
-
-			if option.Options != nil {
-				newPrefix := key + ":"
-				flattenOptionsImpl(option.Options, result, newPrefix)
-			}
-		} else {
-			result[key] = option
+		if option != nil && option.Name == name {
+			return option, true
 		}
 	}
+	return nil, false
+}
+func (d *DiscordApplicationCommand) HasOption(name string) bool { _, ok := d.Option(name); return ok }
+func (d *DiscordApplicationCommand) optionValue(name string, kind discordgo.ApplicationCommandOptionType) (any, error) {
+	opt, ok := d.Option(name)
+	if !ok {
+		return nil, fmt.Errorf("missing option %q", name)
+	}
+	if opt.Type != kind {
+		return nil, fmt.Errorf("option %q: expected type %d, got %d", name, kind, opt.Type)
+	}
+	return opt.Value, nil
+}
+func optionAs[T any](d *DiscordApplicationCommand, name string, kind discordgo.ApplicationCommandOptionType) (T, error) {
+	var zero T
+	value, err := d.optionValue(name, kind)
+	if err != nil {
+		return zero, err
+	}
+	typed, ok := value.(T)
+	if !ok {
+		return zero, fmt.Errorf("option %q: invalid value", name)
+	}
+	return typed, nil
+}
+func (d *DiscordApplicationCommand) OptionString(name string) (string, error) {
+	return optionAs[string](d, name, discordgo.ApplicationCommandOptionString)
+}
+func (d *DiscordApplicationCommand) OptionBool(name string) (bool, error) {
+	return optionAs[bool](d, name, discordgo.ApplicationCommandOptionBoolean)
+}
+func (d *DiscordApplicationCommand) OptionNumber(name string) (float64, error) {
+	return optionAs[float64](d, name, discordgo.ApplicationCommandOptionNumber)
+}
+func (d *DiscordApplicationCommand) OptionInt(name string) (int64, error) {
+	value, err := d.optionValue(name, discordgo.ApplicationCommandOptionInteger)
+	if err != nil {
+		return 0, err
+	}
+	switch v := value.(type) {
+	case int64:
+		return v, nil
+	case int:
+		return int64(v), nil
+	case float64:
+		if !math.IsNaN(v) && v >= -1<<63 && v < 1<<63 && math.Trunc(v) == v {
+			return int64(v), nil
+		}
+	}
+	return 0, fmt.Errorf("option %q: invalid integer", name)
+}
+func resolvedEntity[T any](d *DiscordApplicationCommand, name string, kind discordgo.ApplicationCommandOptionType, entities map[string]*T) (*T, error) {
+	id, err := optionAs[string](d, name, kind)
+	if err != nil {
+		return nil, err
+	}
+	if entity := entities[id]; entity != nil {
+		return entity, nil
+	}
+	return nil, fmt.Errorf("option %q: entity %q is not resolved", name, id)
+}
+func (d *DiscordApplicationCommand) resolved() *discordgo.ApplicationCommandInteractionDataResolved {
+	if d.Data.Resolved == nil {
+		return &discordgo.ApplicationCommandInteractionDataResolved{}
+	}
+	return d.Data.Resolved
+}
+func (d *DiscordApplicationCommand) OptionUser(name string) (*discordgo.User, error) {
+	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionUser, d.resolved().Users)
+}
+func (d *DiscordApplicationCommand) OptionRole(name string) (*discordgo.Role, error) {
+	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionRole, d.resolved().Roles)
+}
+func (d *DiscordApplicationCommand) OptionChannel(name string) (*discordgo.Channel, error) {
+	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionChannel, d.resolved().Channels)
+}
+func (d *DiscordApplicationCommand) OptionAttachment(name string) (*discordgo.MessageAttachment, error) {
+	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionAttachment, d.resolved().Attachments)
+}
+
+// RouteParams contains the named segments matched by a component or modal route.
+type RouteParams map[string]string
+
+func (p RouteParams) Param(name string) string { return p[name] }
+func (p RouteParams) ParamInt(name string) (int, error) {
+	value, ok := p[name]
+	if !ok {
+		return 0, fmt.Errorf("missing route parameter %q", name)
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("route parameter %q: %w", name, err)
+	}
+	return n, nil
 }
 
 type DiscordMessageComponent struct {
 	*DiscordInteraction
+	RouteParams
 	Data discordgo.MessageComponentInteractionData
 }
-
 type DiscordModalSubmit struct {
 	*DiscordInteraction
+	RouteParams
 	Data discordgo.ModalSubmitInteractionData
+}
+
+func (d *DiscordModalSubmit) Text(fieldID string) (string, error) {
+	for _, component := range d.Data.Components {
+		var children []discordgo.MessageComponent
+		switch row := component.(type) {
+		case discordgo.ActionsRow:
+			children = row.Components
+		case *discordgo.ActionsRow:
+			if row != nil {
+				children = row.Components
+			}
+		default:
+			return "", fmt.Errorf("modal field %q: expected an action row", fieldID)
+		}
+		for _, child := range children {
+			var input *discordgo.TextInput
+			switch value := child.(type) {
+			case discordgo.TextInput:
+				input = &value
+			case *discordgo.TextInput:
+				input = value
+			default:
+				return "", fmt.Errorf("modal field %q: expected a text input", fieldID)
+			}
+			if input != nil && input.CustomID == fieldID {
+				return input.Value, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("missing modal field %q", fieldID)
+}
+func (d *DiscordModalSubmit) RequiredText(fieldID string) (string, error) {
+	value, err := d.Text(fieldID)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("modal field %q is required", fieldID)
+	}
+	return value, nil
+}
+
+type DiscordAutocomplete struct{ *DiscordApplicationCommand }
+
+func (d *DiscordAutocomplete) FocusedOption() *discordgo.ApplicationCommandInteractionDataOption {
+	_, options := selectedOptions(d.Data)
+	for _, opt := range options {
+		if opt != nil && opt.Focused {
+			return opt
+		}
+	}
+	return nil
+}
+func (d *DiscordAutocomplete) FocusedValue() string {
+	if opt := d.FocusedOption(); opt != nil {
+		return fmt.Sprint(opt.Value)
+	}
+	return ""
+}
+func (d *DiscordAutocomplete) Suggest(choices ...*discordgo.ApplicationCommandOptionChoice) error {
+	if len(choices) > 25 {
+		choices = choices[:25]
+	}
+	if choices == nil {
+		choices = []*discordgo.ApplicationCommandOptionChoice{}
+	}
+	return d.RespondComplex(&discordgo.InteractionResponseData{Choices: choices}, discordgo.InteractionApplicationCommandAutocompleteResult)
+}
+func (d *DiscordAutocomplete) SuggestStrings(values ...string) error {
+	if len(values) > 25 {
+		values = values[:25]
+	}
+	choices := make([]*discordgo.ApplicationCommandOptionChoice, len(values))
+	for i, value := range values {
+		choices[i] = &discordgo.ApplicationCommandOptionChoice{Name: value, Value: value}
+	}
+	return d.Suggest(choices...)
 }

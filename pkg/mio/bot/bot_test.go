@@ -70,7 +70,7 @@ func TestBot_Run(t *testing.T) {
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
 		mod := NewTestModule(bot, "test", mio.NewDiscardLogger())
-		mod.RegisterApplicationCommands(&ModuleApplicationCommand{ApplicationCommand: &discordgo.ApplicationCommand{Name: "fishing"}})
+		mod.RegisterApplicationCommands(NewSlashCommand(mod, "fishing").Handle(func(*discord.DiscordApplicationCommand) error { return nil }).Build())
 		bot.RegisterModule(mod)
 
 		bot.Run(ctx)
@@ -93,7 +93,7 @@ func TestBot_Run(t *testing.T) {
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
 		mod := NewTestModule(bot, "test", mio.NewDiscardLogger())
-		mod.RegisterApplicationCommands(&ModuleApplicationCommand{ApplicationCommand: &discordgo.ApplicationCommand{Name: "Fishing"}})
+		mod.RegisterApplicationCommands(NewSlashCommand(mod, "Fishing").Handle(func(*discord.DiscordApplicationCommand) error { return nil }).Build())
 		bot.RegisterModule(mod)
 
 		err := bot.Run(ctx)
@@ -143,8 +143,9 @@ func TestBot_InteractionGetsHandled(t *testing.T) {
 	cmd := NewTestApplicationCommand(mod)
 
 	cmdCalled := make(chan bool)
-	cmd.Execute = func(dm *discord.DiscordApplicationCommand) {
+	cmd.Handle = func(dm *discord.DiscordApplicationCommand) error {
 		cmdCalled <- true
+		return nil
 	}
 
 	mod.RegisterApplicationCommands(cmd)

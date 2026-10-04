@@ -204,7 +204,7 @@ func TestModuleApplicationCommandBuilder(t *testing.T) {
 	})
 
 	t.Run("NoDM", func(t *testing.T) {
-		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").NoDM()
+		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").GuildOnly()
 
 		require.NotNil(t, builder.command.DMPermission, "DMPermission should not be nil")
 		assert.False(t, *builder.command.DMPermission, "DMPermission should be false")
@@ -212,29 +212,29 @@ func TestModuleApplicationCommandBuilder(t *testing.T) {
 
 	t.Run("Permissions", func(t *testing.T) {
 		expectedPerms := int64(12345)
-		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").Permissions(expectedPerms)
+		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").DefaultMemberPermissions(expectedPerms)
 
 		require.NotNil(t, builder.command.DefaultMemberPermissions, "DefaultMemberPermissions should not be nil")
 		assert.Equal(t, expectedPerms, *builder.command.DefaultMemberPermissions, "Permissions mismatch")
 	})
 
 	t.Run("CheckBotPerms", func(t *testing.T) {
-		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").CheckBotPerms()
+		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").RequireBotPermissions(discordgo.PermissionManageMessages)
 
-		assert.True(t, builder.command.CheckBotPerms, "CheckBotPerms should be true")
+		assert.Equal(t, int64(discordgo.PermissionManageMessages), builder.command.BotPermissions)
 	})
 
 	t.Run("Execute", func(t *testing.T) {
-		exec := func(cmd *discord.DiscordApplicationCommand) {}
-		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").Execute(exec)
+		exec := func(cmd *discord.DiscordApplicationCommand) error { return nil }
+		builder := NewModuleApplicationCommandBuilder(mod, "testCommand").Handle(exec)
 
-		require.NotNil(t, builder.command.Execute, "Execute should be set")
+		require.NotNil(t, builder.command.Handle, "Execute should be set")
 	})
 
 	t.Run("Build", func(t *testing.T) {
 		t.Run("Panic on Type zero", func(t *testing.T) {
 			assert.Panics(t, func() {
-				NewModuleApplicationCommandBuilder(mod, "testCommand").Execute(func(cmd *discord.DiscordApplicationCommand) {}).Build()
+				NewModuleApplicationCommandBuilder(mod, "testCommand").Handle(func(cmd *discord.DiscordApplicationCommand) error { return nil }).Build()
 			}, "Build should panic if command type is 0")
 		})
 
@@ -244,15 +244,15 @@ func TestModuleApplicationCommandBuilder(t *testing.T) {
 			}, "Build should panic if execute is missing")
 		})
 		t.Run("Successful", func(t *testing.T) {
-			exec := func(cmd *discord.DiscordApplicationCommand) {}
+			exec := func(cmd *discord.DiscordApplicationCommand) error { return nil }
 			command := NewModuleApplicationCommandBuilder(mod, "testCommand").
 				Type(discordgo.ChatApplicationCommand).
-				Execute(exec).
+				Handle(exec).
 				Build()
 
 			require.NotNil(t, command, "Command should not be nil after build")
 			assert.Equal(t, discordgo.ChatApplicationCommand, command.Type, "Command type mismatch after build")
-			require.NotNil(t, command.Execute, "Execute should be set after build")
+			require.NotNil(t, command.Handle, "Execute should be set after build")
 		})
 	})
 }

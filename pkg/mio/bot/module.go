@@ -40,7 +40,7 @@ type MessageHandler interface {
 }
 
 type InteractionHandler interface {
-	HandleInteraction(*discord.DiscordInteraction)
+	HandleInteraction(*discord.DiscordInteraction) bool
 }
 
 type CommandHandler interface {
@@ -66,16 +66,12 @@ type MessageComponentHandler interface {
 	MessageComponents() map[string]*ModuleMessageComponent
 	RegisterMessageComponents(...*ModuleMessageComponent) error
 	FindMessageComponent(name string) (*ModuleMessageComponent, error)
-	SetMessageComponentCallback(id, name string)
-	RemoveMessageComponentCallback(id string)
 }
 
 type ModalSubmitHandler interface {
 	ModalSubmits() map[string]*ModuleModalSubmit
 	RegisterModalSubmits(...*ModuleModalSubmit) error
 	FindModalSubmit(name string) (*ModuleModalSubmit, error)
-	SetModalSubmitCallback(id, name string)
-	RemoveModalSubmitCallback(id string)
 }
 
 var (
@@ -102,9 +98,6 @@ type ModuleBase struct {
 	modalSubmits        map[string]*ModuleModalSubmit
 	messageComponents   map[string]*ModuleMessageComponent
 
-	messageComponentCallbacks map[string]*ModuleMessageComponent
-	modalSubmitCallbacks      map[string]*ModuleModalSubmit
-
 	applicationCommandStructs []*discordgo.ApplicationCommand
 }
 
@@ -120,8 +113,6 @@ func NewModule(bot *Bot, name string, logger mio.Logger) *ModuleBase {
 		applicationCommands:       make(map[string]*ModuleApplicationCommand),
 		modalSubmits:              make(map[string]*ModuleModalSubmit),
 		messageComponents:         make(map[string]*ModuleMessageComponent),
-		messageComponentCallbacks: make(map[string]*ModuleMessageComponent),
-		modalSubmitCallbacks:      make(map[string]*ModuleModalSubmit),
 		applicationCommandStructs: make([]*discordgo.ApplicationCommand, 0),
 	}
 }
@@ -217,110 +208,6 @@ func (m *ModuleBase) runPassive(pas *ModulePassive, msg *discord.DiscordMessage)
 	defer m.recoverPassive(pas, msg)
 	m.Bot.Emit(&PassiveRan{pas, msg})
 	pas.Execute(msg)
-}
-
-func (m *ModuleBase) HandleInteraction(it *discord.DiscordInteraction) {
-	if !m.allowsInteraction(it) {
-		return
-	}
-
-	switch it.Interaction.Type {
-	case discordgo.InteractionApplicationCommand:
-		data := it.Interaction.ApplicationCommandData()
-		if cmd, err := m.FindApplicationCommand(data.Name); err == nil {
-			m.handleApplicationCommand(cmd, &discord.DiscordApplicationCommand{
-				DiscordInteraction: it,
-				Data:               data,
-			})
-		}
-	case discordgo.InteractionModalSubmit:
-		data := it.Interaction.ModalSubmitData()
-		if cmd, ok := m.modalSubmitCallbacks[data.CustomID]; ok {
-			m.handleModalSubmit(cmd, &discord.DiscordModalSubmit{
-				DiscordInteraction: it,
-				Data:               data,
-			})
-		}
-	case discordgo.InteractionMessageComponent:
-		data := it.Interaction.MessageComponentData()
-		dmc := &discord.DiscordMessageComponent{
-			DiscordInteraction: it,
-			Data:               data,
-		}
-
-		if cmd, ok := m.messageComponentCallbacks[data.CustomID]; ok {
-			m.handleMessageComponent(cmd, dmc)
-		} else if cmd, err := m.FindMessageComponent(data.CustomID); err == nil {
-			m.handleMessageComponent(cmd, dmc)
-		} else {
-			if parts := strings.Split(data.CustomID, ":"); len(parts) > 1 {
-				if cmd, err := m.FindMessageComponent(parts[0]); err == nil {
-					m.handleMessageComponent(cmd, dmc)
-				}
-			}
-		}
-	}
-}
-
-func (m *ModuleBase) allowsInteraction(it *discord.DiscordInteraction) bool {
-	return !(it.IsDM() && !m.allowDMs)
-}
-
-func (m *ModuleBase) handleApplicationCommand(c *ModuleApplicationCommand, it *discord.DiscordApplicationCommand) {
-	if !c.Enabled || !c.allowsInteraction(it) {
-		return
-	}
-	go m.runApplicationCommand(c, it)
-}
-
-func (m *ModuleBase) recoverApplicationCommand(c *ModuleApplicationCommand, it *discord.DiscordApplicationCommand) {
-	if r := recover(); r != nil {
-		m.Bot.Emit(&ApplicationCommandPanicked{c, it, r})
-	}
-}
-
-func (m *ModuleBase) runApplicationCommand(c *ModuleApplicationCommand, it *discord.DiscordApplicationCommand) {
-	defer m.recoverApplicationCommand(c, it)
-	m.Bot.Emit(&ApplicationCommandRan{c, it})
-	c.Execute(it)
-}
-
-func (m *ModuleBase) handleMessageComponent(c *ModuleMessageComponent, it *discord.DiscordMessageComponent) {
-	if !c.Enabled || !c.allowsInteraction(it) {
-		return
-	}
-	go m.runMessageComponent(c, it)
-}
-
-func (m *ModuleBase) recoverMessageComponent(c *ModuleMessageComponent, it *discord.DiscordMessageComponent) {
-	if r := recover(); r != nil {
-		m.Bot.Emit(&MessageComponentPanicked{c, it, r})
-	}
-}
-
-func (m *ModuleBase) runMessageComponent(c *ModuleMessageComponent, it *discord.DiscordMessageComponent) {
-	defer m.recoverMessageComponent(c, it)
-	m.Bot.Emit(&MessageComponentRan{c, it})
-	c.Execute(it)
-}
-
-func (m *ModuleBase) handleModalSubmit(s *ModuleModalSubmit, it *discord.DiscordModalSubmit) {
-	if !s.Enabled || !s.allowsInteraction(it) {
-		return
-	}
-	go m.runModalSubmit(s, it)
-}
-
-func (m *ModuleBase) recoverModalSubmit(s *ModuleModalSubmit, it *discord.DiscordModalSubmit) {
-	if r := recover(); r != nil {
-		m.Bot.Emit(&ModalSubmitPanicked{s, it, r})
-	}
-}
-
-func (m *ModuleBase) runModalSubmit(s *ModuleModalSubmit, it *discord.DiscordModalSubmit) {
-	defer m.recoverModalSubmit(s, it)
-	m.Bot.Emit(&ModalSubmitRan{s, it})
-	s.Execute(it)
 }
 
 func (m *ModuleBase) Commands() map[string]*ModuleCommand {
@@ -428,24 +315,34 @@ func (m *ModuleBase) RegisterApplicationCommands(commands ...*ModuleApplicationC
 }
 
 func (m *ModuleBase) registerApplicationCommand(command *ModuleApplicationCommand) error {
+	if command == nil || command.ApplicationCommand == nil {
+		return fmt.Errorf("missing application command")
+	}
 	m.Lock()
 	defer m.Unlock()
-	if _, ok := m.commands[command.Name]; ok {
+	if _, ok := m.applicationCommands[applicationCommandKey(command)]; ok {
 		return fmt.Errorf("application command '%v' already exists in %v", command.Name, m.Name())
 	}
-	m.applicationCommands[command.Name] = command
+	m.applicationCommands[applicationCommandKey(command)] = command
 	m.applicationCommandStructs = append(m.applicationCommandStructs, command.ApplicationCommand)
 	m.Logger.Info("Registered application command", "name", command.Name)
 	return nil
 }
 
 func (m *ModuleBase) FindApplicationCommand(name string) (*ModuleApplicationCommand, error) {
-	for _, s := range m.ApplicationCommands() {
-		if strings.EqualFold(s.Name, name) {
-			return s, nil
+	var found *ModuleApplicationCommand
+	for _, cmd := range m.ApplicationCommands() {
+		if strings.EqualFold(cmd.Name, name) {
+			if found != nil {
+				return nil, fmt.Errorf("ambiguous application command %q", name)
+			}
+			found = cmd
 		}
 	}
-	return nil, ErrApplicationCommandNotFound
+	if found == nil {
+		return nil, ErrApplicationCommandNotFound
+	}
+	return found, nil
 }
 
 func (m *ModuleBase) ApplicationCommandStructs() []*discordgo.ApplicationCommand {
@@ -466,10 +363,21 @@ func (m *ModuleBase) RegisterMessageComponents(components ...*ModuleMessageCompo
 }
 
 func (m *ModuleBase) registerMessageComponent(component *ModuleMessageComponent) error {
+	if component == nil || component.Handle == nil {
+		return fmt.Errorf("missing route handler")
+	}
+	if err := validateRoute(component.Name, component.AuthorParam); err != nil {
+		return err
+	}
 	m.Lock()
 	defer m.Unlock()
-	if _, ok := m.commands[component.Name]; ok {
+	if _, ok := m.messageComponents[component.Name]; ok {
 		return fmt.Errorf("message component '%v' already exists in %v", component.Name, m.Name())
+	}
+	for name := range m.messageComponents {
+		if routesOverlap(name, component.Name) {
+			return fmt.Errorf("overlapping routes %q and %q", name, component.Name)
+		}
 	}
 	m.messageComponents[component.Name] = component
 	m.Logger.Info("Registered message component", "name", component.Name)
@@ -483,18 +391,6 @@ func (m *ModuleBase) FindMessageComponent(name string) (*ModuleMessageComponent,
 		}
 	}
 	return nil, ErrMessageComponentNotFound
-}
-
-func (m *ModuleBase) SetMessageComponentCallback(id, name string) {
-	m.Lock()
-	defer m.Unlock()
-	if comp, err := m.FindMessageComponent(name); err == nil {
-		m.messageComponentCallbacks[id] = comp
-	}
-}
-
-func (m *ModuleBase) RemoveMessageComponentCallback(id string) {
-	delete(m.messageComponentCallbacks, id)
 }
 
 func (m *ModuleBase) ModalSubmits() map[string]*ModuleModalSubmit {
@@ -511,10 +407,21 @@ func (m *ModuleBase) RegisterModalSubmits(components ...*ModuleModalSubmit) erro
 }
 
 func (m *ModuleBase) registerModalSubmit(component *ModuleModalSubmit) error {
+	if component == nil || component.Handle == nil {
+		return fmt.Errorf("missing route handler")
+	}
+	if err := validateRoute(component.Name, component.AuthorParam); err != nil {
+		return err
+	}
 	m.Lock()
 	defer m.Unlock()
-	if _, ok := m.commands[component.Name]; ok {
+	if _, ok := m.modalSubmits[component.Name]; ok {
 		return fmt.Errorf("modal submit '%v' already exists in %v", component.Name, m.Name())
+	}
+	for name := range m.modalSubmits {
+		if routesOverlap(name, component.Name) {
+			return fmt.Errorf("overlapping routes %q and %q", name, component.Name)
+		}
 	}
 	m.modalSubmits[component.Name] = component
 	m.Logger.Info("Registered message component", "name", component.Name)
@@ -528,18 +435,6 @@ func (m *ModuleBase) FindModalSubmit(name string) (*ModuleModalSubmit, error) {
 		}
 	}
 	return nil, ErrModalSubmitNotFound
-}
-
-func (m *ModuleBase) SetModalSubmitCallback(id, name string) {
-	m.Lock()
-	defer m.Unlock()
-	if comp, err := m.FindModalSubmit(name); err == nil {
-		m.modalSubmitCallbacks[id] = comp
-	}
-}
-
-func (m *ModuleBase) RemoveModalSubmitCallback(id string) {
-	delete(m.modalSubmitCallbacks, id)
 }
 
 type CooldownScope int
@@ -630,47 +525,5 @@ func (pas *ModulePassive) allowsMessage(msg *discord.DiscordMessage) bool {
 	if msg.Type()&pas.AllowedTypes == 0 {
 		return false
 	}
-	return true
-}
-
-type ModuleApplicationCommand struct {
-	*discordgo.ApplicationCommand
-	Mod           Module
-	Cooldown      time.Duration
-	CooldownScope CooldownScope
-	UserType      UserType
-	CheckBotPerms bool
-	Enabled       bool
-	Execute       func(*discord.DiscordApplicationCommand) `json:"-"`
-}
-
-func (m *ModuleApplicationCommand) allowsInteraction(it *discord.DiscordApplicationCommand) bool {
-	return true
-}
-
-type ModuleModalSubmit struct {
-	Mod     Module
-	Name    string
-	Enabled bool
-	Execute func(*discord.DiscordModalSubmit) `json:"-"`
-}
-
-func (s *ModuleModalSubmit) allowsInteraction(it *discord.DiscordModalSubmit) bool {
-	return true
-}
-
-type ModuleMessageComponent struct {
-	Mod           Module
-	Name          string
-	Cooldown      time.Duration
-	CooldownScope CooldownScope
-	Permissions   int64
-	UserType      UserType
-	CheckBotPerms bool
-	Enabled       bool
-	Execute       func(*discord.DiscordMessageComponent) `json:"-"`
-}
-
-func (s *ModuleMessageComponent) allowsInteraction(it *discord.DiscordMessageComponent) bool {
 	return true
 }

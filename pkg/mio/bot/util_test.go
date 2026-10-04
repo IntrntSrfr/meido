@@ -65,42 +65,33 @@ func NewTestApplicationCommand(mod Module) *ModuleApplicationCommand {
 	return NewModuleApplicationCommandBuilder(mod, "test").
 		Type(discordgo.ChatApplicationCommand).
 		Description("testing").
-		Execute(testApplicationCommandRun).
+		Handle(testApplicationCommandRun).
 		Build()
 }
 
-func testApplicationCommandRun(msg *discord.DiscordApplicationCommand) {
-
-}
+func testApplicationCommandRun(msg *discord.DiscordApplicationCommand) error { return nil }
 
 func NewTestMessageComponent(mod Module) *ModuleMessageComponent {
 	return &ModuleMessageComponent{
-		Mod:           mod,
-		Name:          "test",
-		Cooldown:      0,
-		CooldownScope: CooldownScopeChannel,
-		CheckBotPerms: false,
-		Enabled:       true,
-		Execute:       testMessageComponentRun,
+		Mod:               mod,
+		Name:              "test",
+		InteractionPolicy: InteractionPolicy{Enabled: true},
+		Handle:            testMessageComponentRun,
 	}
 }
 
-func testMessageComponentRun(msg *discord.DiscordMessageComponent) {
-
-}
+func testMessageComponentRun(msg *discord.DiscordMessageComponent) error { return nil }
 
 func NewTestModalSubmit(mod Module) *ModuleModalSubmit {
 	return &ModuleModalSubmit{
-		Mod:     mod,
-		Name:    "test",
-		Enabled: true,
-		Execute: testModalSubmitRun,
+		Mod:               mod,
+		Name:              "test",
+		InteractionPolicy: InteractionPolicy{Enabled: true},
+		Handle:            testModalSubmitRun,
 	}
 }
 
-func testModalSubmitRun(msg *discord.DiscordModalSubmit) {
-
-}
+func testModalSubmitRun(msg *discord.DiscordModalSubmit) error { return nil }
 
 func NewTestMessage(bot *Bot, guildID string) *discord.DiscordMessage {
 	author := &discordgo.User{Username: "jeff"}

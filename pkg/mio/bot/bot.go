@@ -27,6 +27,9 @@ type Bot struct {
 
 func (b *Bot) Run(ctx context.Context) error {
 	b.Logger.Info("Starting up...")
+	if err := b.ValidateInteractions(); err != nil {
+		return err
+	}
 	go b.EventHandler.Listen(ctx)
 	if err := b.Discord.Run(); err != nil {
 		return err

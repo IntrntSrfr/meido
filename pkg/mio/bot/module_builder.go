@@ -3,7 +3,6 @@ package bot
 import (
 	"time"
 
-	"github.com/bwmarrin/discordgo"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 )
 
@@ -122,85 +121,4 @@ func (b *ModulePassiveBuilder) Build() *ModulePassive {
 		panic("missing execute")
 	}
 	return b.pas
-}
-
-type ModuleApplicationCommandBuilder struct {
-	command *ModuleApplicationCommand
-}
-
-func NewModuleApplicationCommandBuilder(mod Module, name string) *ModuleApplicationCommandBuilder {
-	return &ModuleApplicationCommandBuilder{
-		command: &ModuleApplicationCommand{
-			Mod: mod,
-			ApplicationCommand: &discordgo.ApplicationCommand{
-				Name: name,
-			},
-			Enabled: true,
-		},
-	}
-}
-
-func (b *ModuleApplicationCommandBuilder) Description(description string) *ModuleApplicationCommandBuilder {
-	b.command.Description = description
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) Type(commandType discordgo.ApplicationCommandType) *ModuleApplicationCommandBuilder {
-	b.command.Type = commandType
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) AddOption(option *discordgo.ApplicationCommandOption) *ModuleApplicationCommandBuilder {
-	if b.command.Options == nil {
-		b.command.Options = make([]*discordgo.ApplicationCommandOption, 0)
-	}
-	b.command.Options = append(b.command.Options, option)
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) AddSubcommand(subcommand *discordgo.ApplicationCommandOption) *ModuleApplicationCommandBuilder {
-	subcommand.Type = discordgo.ApplicationCommandOptionSubCommand
-	return b.AddOption(subcommand)
-}
-
-func (b *ModuleApplicationCommandBuilder) AddSubcommandGroup(group *discordgo.ApplicationCommandOption) *ModuleApplicationCommandBuilder {
-	group.Type = discordgo.ApplicationCommandOptionSubCommandGroup
-	return b.AddOption(group)
-}
-
-func (b *ModuleApplicationCommandBuilder) Cooldown(cooldown time.Duration, scope CooldownScope) *ModuleApplicationCommandBuilder {
-	b.command.Cooldown = cooldown
-	b.command.CooldownScope = scope
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) NoDM() *ModuleApplicationCommandBuilder {
-	dmPerms := false
-	b.command.DMPermission = &dmPerms
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) Permissions(perms int64) *ModuleApplicationCommandBuilder {
-	b.command.DefaultMemberPermissions = &perms
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) CheckBotPerms() *ModuleApplicationCommandBuilder {
-	b.command.CheckBotPerms = true
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) Execute(f func(*discord.DiscordApplicationCommand)) *ModuleApplicationCommandBuilder {
-	b.command.Execute = f
-	return b
-}
-
-func (b *ModuleApplicationCommandBuilder) Build() *ModuleApplicationCommand {
-	if b.command.Type == 0 {
-		panic("command type cannot be 0")
-	}
-	if b.command.Execute == nil {
-		panic("missing execute")
-	}
-	return b.command
 }

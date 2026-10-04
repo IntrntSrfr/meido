@@ -371,7 +371,7 @@ func TestModuleBase_HandleApplicationCommand(t *testing.T) {
 		})
 		mod := NewTestModule(bot, "testing", mio.NewDiscardLogger())
 		cmd := NewTestApplicationCommand(mod)
-		cmd.Execute = func(*discord.DiscordApplicationCommand) {
+		cmd.Handle = func(*discord.DiscordApplicationCommand) error {
 			panic("application command panic")
 		}
 		mod.RegisterApplicationCommands(cmd)
@@ -382,7 +382,7 @@ func TestModuleBase_HandleApplicationCommand(t *testing.T) {
 }
 
 func TestModuleBase_HandleMessageComponent(t *testing.T) {
-	t.Run("callback gets handled", func(t *testing.T) {
+	t.Run("exact route gets handled", func(t *testing.T) {
 		bot := NewTestBot()
 		wg := sync.WaitGroup{}
 		wg.Add(1)
@@ -391,9 +391,9 @@ func TestModuleBase_HandleMessageComponent(t *testing.T) {
 		})
 		mod := NewTestModule(bot, "testing", mio.NewDiscardLogger())
 		cmd := NewTestMessageComponent(mod)
-		mod.RegisterMessageComponents(cmd)
 		customID := "key"
-		mod.SetMessageComponentCallback(customID, "test")
+		cmd.Name = customID
+		mod.RegisterMessageComponents(cmd)
 		it := NewTestMessageComponentInteraction(bot, "1", customID)
 		mod.HandleInteraction(it)
 		wg.Wait()
@@ -414,7 +414,7 @@ func TestModuleBase_HandleMessageComponent(t *testing.T) {
 		wg.Wait()
 	})
 
-	t.Run("with suffix gets handled", func(t *testing.T) {
+	t.Run("parameter route gets handled", func(t *testing.T) {
 		bot := NewTestBot()
 		wg := sync.WaitGroup{}
 		wg.Add(1)
@@ -423,8 +423,9 @@ func TestModuleBase_HandleMessageComponent(t *testing.T) {
 		})
 		mod := NewTestModule(bot, "testing", mio.NewDiscardLogger())
 		cmd := NewTestMessageComponent(mod)
-		mod.RegisterMessageComponents(cmd)
 		customID := cmd.Name + ":key"
+		cmd.Name += ":{key}"
+		mod.RegisterMessageComponents(cmd)
 		it := NewTestMessageComponentInteraction(bot, "1", customID)
 		mod.HandleInteraction(it)
 		wg.Wait()
@@ -439,12 +440,12 @@ func TestModuleBase_HandleMessageComponent(t *testing.T) {
 		})
 		mod := NewTestModule(bot, "testing", mio.NewDiscardLogger())
 		cmd := NewTestMessageComponent(mod)
-		cmd.Execute = func(*discord.DiscordMessageComponent) {
+		cmd.Handle = func(*discord.DiscordMessageComponent) error {
 			panic("message component panic")
 		}
-		mod.RegisterMessageComponents(cmd)
 		customID := "key"
-		mod.SetMessageComponentCallback(customID, "test")
+		cmd.Name = customID
+		mod.RegisterMessageComponents(cmd)
 		it := NewTestMessageComponentInteraction(bot, "1", customID)
 		mod.HandleInteraction(it)
 		wg.Wait()
@@ -461,9 +462,9 @@ func TestModuleBase_HandleModalSubmit(t *testing.T) {
 		})
 		mod := NewTestModule(bot, "testing", mio.NewDiscardLogger())
 		cmd := NewTestModalSubmit(mod)
-		mod.RegisterModalSubmits(cmd)
 		customID := "key"
-		mod.SetModalSubmitCallback(customID, "test")
+		cmd.Name = customID
+		mod.RegisterModalSubmits(cmd)
 		it := NewTestModalSubmitInteraction(bot, "1", customID)
 		mod.HandleInteraction(it)
 		wg.Wait()
@@ -478,12 +479,12 @@ func TestModuleBase_HandleModalSubmit(t *testing.T) {
 		})
 		mod := NewTestModule(bot, "testing", mio.NewDiscardLogger())
 		cmd := NewTestModalSubmit(mod)
-		cmd.Execute = func(*discord.DiscordModalSubmit) {
+		cmd.Handle = func(*discord.DiscordModalSubmit) error {
 			panic("modal submit panic")
 		}
-		mod.RegisterModalSubmits(cmd)
 		customID := "key"
-		mod.SetModalSubmitCallback(customID, "test")
+		cmd.Name = customID
+		mod.RegisterModalSubmits(cmd)
 		it := NewTestModalSubmitInteraction(bot, "1", customID)
 		mod.HandleInteraction(it)
 		wg.Wait()
