@@ -69,8 +69,7 @@ func newLifeCommand(m *module) *bot.ModuleCommand {
 }
 
 func newLifeSlash(m *module) *bot.ModuleApplicationCommand {
-	cmd := bot.NewModuleApplicationCommandBuilder(m, "life").
-		Type(discordgo.ChatApplicationCommand).
+	cmd := bot.NewSlashCommand(m, "life").
 		Description("Show Conway's Game of Life").
 		Cooldown(time.Second*5, bot.CooldownScopeChannel).
 		AddOption(&discordgo.ApplicationCommandOption{
@@ -79,21 +78,26 @@ func newLifeSlash(m *module) *bot.ModuleApplicationCommand {
 			Description: "Random generator seed",
 		})
 
-	exec := func(dac *discord.DiscordApplicationCommand) {
+	handle := func(dac *discord.DiscordApplicationCommand) error {
 		seed := dac.AuthorID()
-		if seedOpt, ok := dac.Options("seed"); ok {
-			seed = seedOpt.StringValue()
+		if dac.HasOption("seed") {
+			value, err := dac.OptionString("seed")
+			if err != nil {
+				return err
+			}
+			seed = value
 		}
-
+		if err := dac.Defer(); err != nil {
+			return err
+		}
 		buf, err := generateGif(seed)
 		if err != nil {
-			_ = dac.Respond("Generation failed")
-			return
+			return err
 		}
-
-		_ = dac.RespondFile("", "game.gif", buf)
+		_, err = dac.EditResponseComplex(&discordgo.WebhookEdit{Files: []*discordgo.File{{Name: "game.gif", Reader: buf}}})
+		return err
 	}
-	return cmd.Execute(exec).Build()
+	return cmd.Handle(handle).Build()
 }
 
 func generateGif(seedStr string) (*bytes.Buffer, error) {

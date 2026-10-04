@@ -9,7 +9,6 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
-	"github.com/intrntsrfr/meido/pkg/utils/builders"
 )
 
 type module struct {
@@ -55,76 +54,33 @@ func newTestCommand(m *module) *bot.ModuleCommand {
 }
 
 func newSlashCommand(m *module) *bot.ModuleApplicationCommand {
-	bld := bot.NewModuleApplicationCommandBuilder(m, "permissions").
-		Type(discordgo.ChatApplicationCommand).
-		Description("Get or edit permissions for a user or a role").
-		AddSubcommandGroup(
-			builders.NewSubCommandGroupBuilder("user", "Get or edit permissions for a user").
-				AddSubCommand(builders.NewSubCommandBuilder("get", "Get permissions for a user").
-					AddOption(&discordgo.ApplicationCommandOption{
-						Name:        "user",
-						Description: "The user to get",
-						Type:        discordgo.ApplicationCommandOptionUser,
-						Required:    true,
-					}).Build(),
-				).
-				AddSubCommand(builders.NewSubCommandBuilder("edit", "Edit permissions for a user").
-					AddOption(&discordgo.ApplicationCommandOption{
-						Name:        "user",
-						Description: "The user to edit",
-						Type:        discordgo.ApplicationCommandOptionUser,
-						Required:    true,
-					}).Build(),
-				).Build(),
-		).
-		AddSubcommandGroup(
-			builders.NewSubCommandGroupBuilder("role", "Get or edit permissions for a role").
-				AddSubCommand(builders.NewSubCommandBuilder("get", "Get permissions for a role").
-					AddOption(&discordgo.ApplicationCommandOption{
-						Name:        "role",
-						Description: "The role to get",
-						Type:        discordgo.ApplicationCommandOptionRole,
-						Required:    true,
-					}).Build(),
-				).
-				AddSubCommand(builders.NewSubCommandBuilder("edit", "Edit permissions for a role").
-					AddOption(&discordgo.ApplicationCommandOption{
-						Name:        "user",
-						Description: "The role to edit",
-						Type:        discordgo.ApplicationCommandOptionRole,
-						Required:    true,
-					}).Build(),
-				).Build(),
-		).
-		NoDM()
-
-	exec := func(dac *discord.DiscordApplicationCommand) {
-		if _, ok := dac.Options("user"); ok {
-			if _, ok := dac.Options("user:get"); ok {
-				userOpt, _ := dac.Options("user:get:user")
-				user := userOpt.UserValue(dac.Sess.Real())
-				dac.Respond(fmt.Sprintf("get %s", user.Mention()))
-			} else if _, ok := dac.Options("user:edit"); ok {
-				userOpt, _ := dac.Options("user:edit:user")
-				user := userOpt.UserValue(dac.Sess.Real())
-				dac.Respond(fmt.Sprintf("edit %s", user.Mention()))
-			}
-		} else if _, ok := dac.Options("role"); ok {
-			if _, ok := dac.Options("role:get"); ok {
-				roleOpt, _ := dac.Options("role:get:role")
-				role := roleOpt.RoleValue(dac.Sess.Real(), dac.GuildID())
-				dac.Respond(fmt.Sprintf("get %s", role.Mention()))
-			} else if _, ok := dac.Options("role:edit"); ok {
-				roleOpt, _ := dac.Options("role:edit:role")
-				role := roleOpt.RoleValue(dac.Sess.Real(), dac.GuildID())
-				dac.Respond(fmt.Sprintf("edit %s", role.Mention()))
-			}
-		} else {
-			dac.RespondEphemeral("Something went wrong.")
-		}
+	userSubcommand := func(action string) *bot.SubcommandBuilder {
+		return bot.Subcommand(action, action+" permissions for a user").
+			AddOption(&discordgo.ApplicationCommandOption{Name: "user", Description: "Target user", Type: discordgo.ApplicationCommandOptionUser, Required: true}).
+			Handle(func(it *discord.DiscordApplicationCommand) error {
+				user, err := it.OptionUser("user")
+				if err != nil {
+					return err
+				}
+				return it.Respond(fmt.Sprintf("%s %s", action, user.Mention()))
+			})
 	}
-
-	return bld.Execute(exec).Build()
+	roleSubcommand := func(action string) *bot.SubcommandBuilder {
+		return bot.Subcommand(action, action+" permissions for a role").
+			AddOption(&discordgo.ApplicationCommandOption{Name: "role", Description: "Target role", Type: discordgo.ApplicationCommandOptionRole, Required: true}).
+			Handle(func(it *discord.DiscordApplicationCommand) error {
+				role, err := it.OptionRole("role")
+				if err != nil {
+					return err
+				}
+				return it.Respond(fmt.Sprintf("%s %s", action, role.Mention()))
+			})
+	}
+	return bot.NewSlashCommand(m, "permissions").
+		Description("Get or edit permissions for a user or a role").
+		Group("user", "Get or edit permissions for a user", userSubcommand("get"), userSubcommand("edit")).
+		Group("role", "Get or edit permissions for a role", roleSubcommand("get"), roleSubcommand("edit")).
+		GuildOnly().Build()
 }
 
 func newMonkeyCommand(m *module) *bot.ModuleCommand {

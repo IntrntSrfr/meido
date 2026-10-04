@@ -134,29 +134,25 @@ func newPingCommand(m *module) *bot.ModuleCommand {
 }
 
 func newPingSlash(m *module) *bot.ModuleApplicationCommand {
-	bld := bot.NewModuleApplicationCommandBuilder(m, "ping").
-		Type(discordgo.ChatApplicationCommand).
+	bld := bot.NewSlashCommand(m, "ping").
 		Description("Checks how fast the bot can respond to a command")
 
-	run := func(dac *discord.DiscordApplicationCommand) {
+	run := func(dac *discord.DiscordApplicationCommand) error {
 		startTime := time.Now()
-		dac.Respond("Pong")
-		resp := fmt.Sprintf("Pong!\nDelay: %s", time.Since(startTime))
-		respData := &discordgo.WebhookEdit{
-			Content: &resp,
+		if err := dac.Respond("Pong"); err != nil {
+			return err
 		}
-		dac.Sess.Real().InteractionResponseEdit(dac.Interaction, respData)
+		return dac.EditResponse(fmt.Sprintf("Pong!\nDelay: %s", time.Since(startTime)))
 	}
 
-	return bld.Execute(run).Build()
+	return bld.Handle(run).Build()
 }
 
 func newStatsSlash(m *module) *bot.ModuleApplicationCommand {
-	bld := bot.NewModuleApplicationCommandBuilder(m, "stats").
-		Type(discordgo.ChatApplicationCommand).
+	bld := bot.NewSlashCommand(m, "stats").
 		Description("Displays bot statistics")
 
-	exec := func(dac *discord.DiscordApplicationCommand) {
+	exec := func(dac *discord.DiscordApplicationCommand) error {
 		var memory runtime.MemStats
 		runtime.ReadMemStats(&memory)
 		guilds, bots, humans, total := getGuildCounts(dac)
@@ -173,10 +169,10 @@ func newStatsSlash(m *module) *bot.ModuleApplicationCommand {
 			AddField("🗑️ Garbage collected", humanize.Bytes(memory.TotalAlloc-memory.Alloc), true).
 			AddField("👑 Owner IDs", strings.Join(m.Bot.Config.GetStringSlice("owner_ids"), ", "), true).
 			AddField("🐞 Bugs", fmt.Sprint(bugs), true)
-		dac.RespondEmbed(embed.Build())
+		return dac.RespondEmbed(embed.Build())
 	}
 
-	return bld.Execute(exec).Build()
+	return bld.Handle(exec).Build()
 }
 
 func getGuildCounts(dac *discord.DiscordApplicationCommand) ([]*discordgo.Guild, int, int, int) {
@@ -242,8 +238,7 @@ func newColorCommand(m *module) *bot.ModuleCommand {
 }
 
 func newColorSlash(m *module) *bot.ModuleApplicationCommand {
-	cmd := bot.NewModuleApplicationCommandBuilder(m, "color").
-		Type(discordgo.ChatApplicationCommand).
+	cmd := bot.NewSlashCommand(m, "color").
 		Description("Show the color of a provided hex").
 		Cooldown(time.Second, bot.CooldownScopeChannel).
 		AddOption(&discordgo.ApplicationCommandOption{
@@ -253,32 +248,23 @@ func newColorSlash(m *module) *bot.ModuleApplicationCommand {
 			Type:        discordgo.ApplicationCommandOptionString,
 		})
 
-	run := func(d *discord.DiscordApplicationCommand) {
-		if len(d.Data.Options) < 1 {
-			return
+	run := func(d *discord.DiscordApplicationCommand) error {
+		clrStr, err := d.OptionString("hex")
+		if err != nil {
+			return err
 		}
-
-		clrStrOpt, ok := d.Options("hex")
-		if !ok {
-			return
-		}
-		clrStr := clrStrOpt.StringValue()
+		clrStr = strings.TrimSpace(clrStr)
 		if !strings.HasPrefix(clrStr, "#") {
-			clrStr = "#" + strings.TrimSpace(clrStr)
+			clrStr = "#" + clrStr
 		}
 		buf, err := generateColorPNG(clrStr)
 		if err != nil {
-			d.RespondEphemeral("Invalid hex code")
-			return
+			return bot.UserError("Invalid hex code")
 		}
-		d.RespondFile(
-			fmt.Sprintf("Color hex: `%v`", strings.ToUpper(clrStr)),
-			"color.png",
-			buf,
-		)
+		return d.RespondFile(fmt.Sprintf("Color hex: `%v`", strings.ToUpper(clrStr)), "color.png", buf)
 	}
 
-	return cmd.Execute(run).Build()
+	return cmd.Handle(run).Build()
 }
 
 func generateColorPNG(clrStr string) (*bytes.Buffer, error) {
@@ -351,8 +337,7 @@ const (
 )
 
 func newHelpSlash(m *module) *bot.ModuleApplicationCommand {
-	cmd := bot.NewModuleApplicationCommandBuilder(m, "help").
-		Type(discordgo.ChatApplicationCommand).
+	cmd := bot.NewSlashCommand(m, "help").
 		Description("Displays helpful things").
 		Cooldown(time.Second, bot.CooldownScopeChannel).
 		AddOption(&discordgo.ApplicationCommandOption{
@@ -362,30 +347,22 @@ func newHelpSlash(m *module) *bot.ModuleApplicationCommand {
 			Type:        discordgo.ApplicationCommandOptionString,
 		})
 
-	run := func(d *discord.DiscordApplicationCommand) {
-		// if no options are provided, show the help menu
-		if len(d.Data.Options) < 1 {
-			menu := createHelpMenu(m, d.Sess, d.AuthorID())
-			_ = d.RespondComplex(menu, discordgo.InteractionResponseChannelMessageWithSource)
-			return
+	run := func(d *discord.DiscordApplicationCommand) error {
+		if !d.HasOption("command") {
+			return d.RespondComplex(createHelpMenu(m, d.Sess, d.AuthorID()), discordgo.InteractionResponseChannelMessageWithSource)
 		}
-
-		// otherwise, show the help for the provided command
-		cmdOpt, ok := d.Options("command")
-		if !ok {
-			d.RespondEphemeral("Command not found")
-			return
+		input, err := d.OptionString("command")
+		if err != nil {
+			return err
 		}
-
-		inp := cmdOpt.StringValue()
-		if cmd, err := m.Bot.FindCommand(inp); err == nil {
-			showCommandHelp(m, d, cmd)
-			return
+		cmd, err := m.Bot.FindCommand(input)
+		if err != nil {
+			return bot.UserError("Command not found")
 		}
-		d.RespondEphemeral("Command not found")
+		return showCommandHelp(m, d, cmd)
 	}
 
-	return cmd.Execute(run).Build()
+	return cmd.Handle(run).Build()
 }
 
 // createHelpMenu creates a help menu with a select menu for selecting a module.
@@ -466,100 +443,68 @@ func createHelpModuleMenu(m bot.Module, sess discord.DiscordSession, userID stri
 
 func newHelpModuleSelectHandler(m *module) *bot.ModuleMessageComponent {
 	return &bot.ModuleMessageComponent{
-		Mod:           m,
-		Name:          helpModuleSelect,
-		Cooldown:      0,
-		CooldownScope: bot.CooldownScopeChannel,
-		Permissions:   0,
-		UserType:      bot.UserTypeAny,
-		CheckBotPerms: false,
-		Enabled:       true,
-		Execute: func(dmc *discord.DiscordMessageComponent) {
-			parts := strings.Split(dmc.Data.CustomID, ":")
-			if len(parts) < 2 || parts[1] != dmc.AuthorID() {
-				dmc.RespondEmpty()
-				return
+		Mod:               m,
+		Name:              helpModuleSelect + ":{owner}",
+		InteractionPolicy: bot.InteractionPolicy{Enabled: true, AuthorParam: "owner"},
+		Handle: func(dmc *discord.DiscordMessageComponent) error {
+			if len(dmc.Data.Values) != 1 {
+				return bot.UserError("Please select one item.")
 			}
-
-			selected := dmc.Interaction.MessageComponentData().Values[0]
+			selected := dmc.Data.Values[0]
 			mod, err := m.Bot.FindModule(selected)
 			if err != nil {
-				dmc.UpdateRespose("You are using an old version of the help menu, please try again.")
-				return
+				return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
 			}
 
 			// show the commands for the selected module
 			commands := mod.Commands()
-			if len(commands) == 0 {
-				dmc.UpdateRespose(fmt.Sprintf("No commands found for module %v", mod.Name()))
-				return
+			if len(commands) == 0 && len(mod.ApplicationCommands()) == 0 {
+				return dmc.UpdateMessage(fmt.Sprintf("No commands found for module %v", mod.Name()))
 			}
 
 			menu := createHelpModuleMenu(mod, dmc.Sess, dmc.AuthorID())
-			_ = dmc.RespondComplex(menu, discordgo.InteractionResponseUpdateMessage)
+			return dmc.UpdateMessageComplex(menu)
 		},
 	}
 }
 
 func newHelpModuleBackHandler(m *module) *bot.ModuleMessageComponent {
 	return &bot.ModuleMessageComponent{
-		Mod:           m,
-		Name:          helpModuleBack,
-		Cooldown:      0,
-		CooldownScope: bot.CooldownScopeChannel,
-		Permissions:   0,
-		UserType:      bot.UserTypeAny,
-		CheckBotPerms: false,
-		Enabled:       true,
-		Execute: func(dmc *discord.DiscordMessageComponent) {
-			parts := strings.Split(dmc.Data.CustomID, ":")
-			if len(parts) < 2 || parts[1] != dmc.AuthorID() {
-				dmc.RespondEmpty()
-				return
-			}
-
+		Mod:               m,
+		Name:              helpModuleBack + ":{owner}",
+		InteractionPolicy: bot.InteractionPolicy{Enabled: true, AuthorParam: "owner"},
+		Handle: func(dmc *discord.DiscordMessageComponent) error {
 			menu := createHelpMenu(m, dmc.Sess, dmc.AuthorID())
-			_ = dmc.RespondComplex(menu, discordgo.InteractionResponseUpdateMessage)
+			return dmc.UpdateMessageComplex(menu)
 		},
 	}
 }
 
 func newHelpCommandSelectHandler(m *module) *bot.ModuleMessageComponent {
 	return &bot.ModuleMessageComponent{
-		Mod:           m,
-		Name:          helpCommandSelect,
-		Cooldown:      0,
-		CooldownScope: bot.CooldownScopeChannel,
-		Permissions:   0,
-		UserType:      bot.UserTypeAny,
-		CheckBotPerms: false,
-		Enabled:       true,
-		Execute: func(dmc *discord.DiscordMessageComponent) {
-			parts := strings.Split(dmc.Data.CustomID, ":")
-			if len(parts) < 2 || parts[1] != dmc.AuthorID() {
-				dmc.RespondEmpty()
-				return
-			}
-
+		Mod:               m,
+		Name:              helpCommandSelect + ":{owner}",
+		InteractionPolicy: bot.InteractionPolicy{Enabled: true, AuthorParam: "owner"},
+		Handle: func(dmc *discord.DiscordMessageComponent) error {
 			var (
 				embed *discordgo.MessageEmbed
 				mod   bot.Module
 			)
-			selected := dmc.Interaction.MessageComponentData().Values[0]
+			if len(dmc.Data.Values) != 1 {
+				return bot.UserError("Please select one item.")
+			}
+			selected := dmc.Data.Values[0]
 			if strings.HasPrefix(selected, "/") {
 				cmd, err := m.Bot.FindApplicationCommand(selected[1:])
 				if err != nil {
-					dmc.UpdateRespose("You are using an old version of the help menu, please try again.")
-
-					return
+					return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
 				}
 				embed = getApplicationCommandEmbed(cmd, dmc.Sess.State().User.AvatarURL("256"))
 				mod = cmd.Mod
 			} else {
 				cmd, err := m.Bot.FindCommand(selected)
 				if err != nil {
-					dmc.UpdateRespose("You are using an old version of the help menu, please try again.")
-					return
+					return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
 				}
 				embed = getCommandEmbed(cmd, dmc.Sess.State().User.AvatarURL("256"))
 				mod = cmd.Mod
@@ -573,43 +518,31 @@ func newHelpCommandSelectHandler(m *module) *bot.ModuleMessageComponent {
 						Build(),
 				},
 			}
-			_ = dmc.RespondComplex(resp, discordgo.InteractionResponseUpdateMessage)
+			return dmc.UpdateMessageComplex(resp)
 		},
 	}
 }
 
 func newHelpCommandBackHandler(m *module) *bot.ModuleMessageComponent {
 	return &bot.ModuleMessageComponent{
-		Mod:           m,
-		Name:          helpCommandBack,
-		Cooldown:      0,
-		CooldownScope: bot.CooldownScopeChannel,
-		Permissions:   0,
-		UserType:      bot.UserTypeAny,
-		CheckBotPerms: false,
-		Enabled:       true,
-		Execute: func(dmc *discord.DiscordMessageComponent) {
-			parts := strings.Split(dmc.Data.CustomID, ":")
-			if len(parts) < 3 || parts[2] != dmc.AuthorID() {
-				dmc.RespondEmpty()
-				return
-			}
-
-			mod, err := m.Bot.FindModule(parts[1])
+		Mod:               m,
+		Name:              helpCommandBack + ":{module}:{owner}",
+		InteractionPolicy: bot.InteractionPolicy{Enabled: true, AuthorParam: "owner"},
+		Handle: func(dmc *discord.DiscordMessageComponent) error {
+			mod, err := m.Bot.FindModule(dmc.Param("module"))
 			if err != nil {
-				dmc.UpdateRespose("You are using an old version of the help menu, please try again.")
-				return
+				return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
 			}
 
 			menu := createHelpModuleMenu(mod, dmc.Sess, dmc.AuthorID())
-			_ = dmc.RespondComplex(menu, discordgo.InteractionResponseUpdateMessage)
+			return dmc.UpdateMessageComplex(menu)
 		},
 	}
 }
 
-func showCommandHelp(_ *module, d *discord.DiscordApplicationCommand, cmd *bot.ModuleCommand) {
+func showCommandHelp(_ *module, d *discord.DiscordApplicationCommand, cmd *bot.ModuleCommand) error {
 	embed := getCommandEmbed(cmd, d.Sess.State().User.AvatarURL("256"))
-	_ = d.RespondEmbed(embed)
+	return d.RespondEmbed(embed)
 }
 
 func getCommandEmbed(cmd *bot.ModuleCommand, avatarUrl string) *discordgo.MessageEmbed {

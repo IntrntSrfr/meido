@@ -1,0 +1,99 @@
+package meido
+
+import (
+	"testing"
+	"time"
+
+	"github.com/bwmarrin/discordgo"
+	"github.com/intrntsrfr/meido/internal/module/fun"
+	"github.com/intrntsrfr/meido/internal/module/search"
+	testingmodule "github.com/intrntsrfr/meido/internal/module/testing"
+	"github.com/intrntsrfr/meido/internal/module/utility"
+	"github.com/intrntsrfr/meido/pkg/mio"
+	"github.com/intrntsrfr/meido/pkg/mio/bot"
+	"github.com/intrntsrfr/meido/pkg/mio/discord"
+	"github.com/intrntsrfr/meido/pkg/mio/discord/mocks"
+	"github.com/intrntsrfr/meido/pkg/utils"
+	"github.com/stretchr/testify/require"
+)
+
+func migratedBot(t *testing.T) (*bot.Bot, *mocks.DiscordSessionMock) {
+	t.Helper()
+	cfg := utils.NewConfig()
+	cfg.Set("shards", 1)
+	logger := mio.NewDiscardLogger()
+	session := mocks.NewDiscordSession("", 1)
+	session.State().User = &discordgo.User{ID: "bot"}
+	b := bot.NewBotBuilder(cfg).WithLogger(logger).WithDiscord(discord.NewTestDiscord(cfg, session, logger)).Build()
+	for _, mod := range []bot.Module{fun.New(b, logger), testingmodule.New(b, logger), utility.New(b, nil, logger), search.New(b, logger)} {
+		b.RegisterModule(mod)
+	}
+	require.Len(t, b.Modules, 4)
+	require.NoError(t, b.ValidateInteractions())
+	return b, session
+}
+func dispatch(t *testing.T, b *bot.Bot, s *mocks.DiscordSessionMock, it *discordgo.Interaction, count int) []mocks.InteractionCall {
+	t.Helper()
+	before := len(s.InteractionCalls())
+	b.EventHandler.HandleInteraction(&discord.DiscordInteraction{Sess: s, Discord: b.Discord, Interaction: it})
+	require.Eventually(t, func() bool { return len(s.InteractionCalls()) >= before+count }, time.Second, time.Millisecond)
+	return s.InteractionCalls()[before:]
+}
+func TestMigratedInteractionRegistrationAndPing(t *testing.T) {
+	b, s := migratedBot(t)
+	commands, components := 0, 0
+	for _, mod := range b.Modules {
+		commands += len(mod.ApplicationCommands())
+		components += len(mod.MessageComponents())
+	}
+	require.Equal(t, 7, commands)
+	require.Equal(t, 5, components)
+	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "ping", CommandType: discordgo.ChatApplicationCommand}}, 2)
+	require.Equal(t, "Pong", calls[0].Response.Data.Content)
+	require.Contains(t, *calls[1].Edit.Content, "Delay:")
+}
+func TestMigratedPermissionSubcommands(t *testing.T) {
+	b, s := migratedBot(t)
+	for _, group := range []string{"user", "role"} {
+		for _, action := range []string{"get", "edit"} {
+			typ := discordgo.ApplicationCommandOptionUser
+			if group == "role" {
+				typ = discordgo.ApplicationCommandOptionRole
+			}
+			data := discordgo.ApplicationCommandInteractionData{Name: "permissions", CommandType: discordgo.ChatApplicationCommand,
+				Resolved: &discordgo.ApplicationCommandInteractionDataResolved{Users: map[string]*discordgo.User{"123": {ID: "123"}}, Roles: map[string]*discordgo.Role{"123": {ID: "123"}}},
+				Options:  []*discordgo.ApplicationCommandInteractionDataOption{{Name: group, Type: discordgo.ApplicationCommandOptionSubCommandGroup, Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: action, Type: discordgo.ApplicationCommandOptionSubCommand, Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: group, Type: typ, Value: "123"}}}}}},
+			}
+			calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, GuildID: "guild", Member: &discordgo.Member{User: &discordgo.User{ID: "owner"}}, Data: data}, 1)
+			require.Contains(t, calls[0].Response.Data.Content, action+" <@")
+			require.Contains(t, calls[0].Response.Data.Content, "123")
+		}
+	}
+}
+func TestMigratedHelpNavigationAndOwnership(t *testing.T) {
+	b, s := migratedBot(t)
+	for _, tc := range []struct {
+		id, user string
+		values   []string
+		denied   bool
+	}{
+		{id: "help_module_select:owner", user: "owner", values: []string{"Utility"}},
+		{id: "help_command_select:owner", user: "owner", values: []string{"/ping"}},
+		{id: "help_command_back:Utility:owner", user: "owner"},
+		{id: "help_module_back:owner", user: "owner"},
+		{id: "help_module_back:owner", user: "other", denied: true},
+	} {
+		calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionMessageComponent, User: &discordgo.User{ID: tc.user}, Data: discordgo.MessageComponentInteractionData{CustomID: tc.id, Values: tc.values}}, 1)
+		if tc.denied {
+			require.Equal(t, discordgo.MessageFlagsEphemeral, calls[0].Response.Data.Flags)
+		} else {
+			require.Equal(t, discordgo.InteractionResponseUpdateMessage, calls[0].Response.Type)
+			require.NotEmpty(t, calls[0].Response.Data.Embeds)
+		}
+	}
+}
+func TestUserInfoContextMenuInDM(t *testing.T) {
+	b, s := migratedBot(t)
+	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "info", CommandType: discordgo.UserApplicationCommand, TargetID: "123", Resolved: &discordgo.ApplicationCommandInteractionDataResolved{Users: map[string]*discordgo.User{"123": {ID: "123", Username: "target"}}}}}, 1)
+	require.NotEmpty(t, calls[0].Response.Data.Embeds)
+}

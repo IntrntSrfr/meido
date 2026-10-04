@@ -168,9 +168,10 @@ func newImageCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			nextID := uuid.New().String()
-			prevID := uuid.New().String()
-			stopID := uuid.New().String()
+			sessionID := uuid.New().String()
+			nextID := imageSearchHandler + ":next:" + sessionID
+			prevID := imageSearchHandler + ":prev:" + sessionID
+			stopID := imageSearchHandler + ":stop:" + sessionID
 
 			embed := builders.NewEmbedBuilder().
 				WithTitle("Image search results").
@@ -189,16 +190,6 @@ func newImageCommand(m *module) *bot.ModuleCommand {
 				Embed(embed).
 				AddActionRow(buttons).
 				Build()
-
-			m.SetMessageComponentCallback(prevID, imageSearchHandler)
-			m.SetMessageComponentCallback(nextID, imageSearchHandler)
-			m.SetMessageComponentCallback(stopID, imageSearchHandler)
-
-			defer func() {
-				m.RemoveMessageComponentCallback(prevID)
-				m.RemoveMessageComponentCallback(nextID)
-				m.RemoveMessageComponentCallback(stopID)
-			}()
 
 			reply, err := msg.ReplyComplex(replyData)
 			if err != nil {
@@ -247,32 +238,41 @@ func newImageCommand(m *module) *bot.ModuleCommand {
 
 func newImageComponentHandler(m *module) *bot.ModuleMessageComponent {
 	return &bot.ModuleMessageComponent{
-		Mod:           m,
-		Name:          imageSearchHandler,
-		Cooldown:      0,
-		CooldownScope: bot.CooldownScopeChannel,
-		Permissions:   0,
-		UserType:      bot.UserTypeAny,
-		CheckBotPerms: false,
-		Enabled:       true,
-		Execute: func(dmc *discord.DiscordMessageComponent) {
-			msg, ok := m.imageCache.Get(dmc.Interaction.Message.ID)
+		Mod:               m,
+		Name:              imageSearchHandler + ":{action}:{session}",
+		InteractionPolicy: bot.InteractionPolicy{Enabled: true},
+		Handle: func(it *discord.DiscordMessageComponent) error {
+			if it.Interaction.Message == nil {
+				return bot.UserError("This search is no longer available.")
+			}
+			search, ok := m.imageCache.Get(it.Interaction.Message.ID)
 			if !ok {
-				return
+				return bot.UserError("This search is no longer available.")
 			}
-			resp := &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseUpdateMessage,
-				Data: nil,
+			if it.AuthorID() != search.AuthorID() {
+				return bot.UserError("This search belongs to another user.")
 			}
-			dmc.Sess.InteractionRespond(dmc.Interaction, resp)
-
-			if dmc.Interaction.GuildID != "" && dmc.Interaction.Member.User.ID != msg.AuthorID() {
-				return
+			id := it.Data.CustomID
+			if id != search.NextID && id != search.PrevID && id != search.StopID {
+				return bot.UserError("This search is no longer available.")
 			}
-			if dmc.Interaction.GuildID == "" && dmc.Interaction.User.ID != msg.AuthorID() {
-				return
+			select {
+			case <-search.Done():
+				return bot.UserError("This search is no longer available.")
+			default:
 			}
-			msg.UpdateCh <- dmc.Interaction.MessageComponentData().CustomID
+			if err := it.DeferUpdate(); err != nil {
+				return err
+			}
+			select {
+			case search.UpdateCh <- id:
+				return nil
+			case <-search.Done():
+				_, err := it.FollowupComplex(&discordgo.WebhookParams{Content: "This search is no longer available.", Flags: discordgo.MessageFlagsEphemeral})
+				return err
+			case <-it.Context().Done():
+				return it.Context().Err()
+			}
 		},
 	}
 }

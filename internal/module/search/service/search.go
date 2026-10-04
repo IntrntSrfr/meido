@@ -201,7 +201,10 @@ func (c *ImageSearchCache) Get(id string) (*ImageSearch, bool) {
 func (c *ImageSearchCache) Delete(id string) {
 	c.Lock()
 	defer c.Unlock()
-	delete(c.images, id)
+	if search, ok := c.images[id]; ok {
+		close(search.done)
+		delete(c.images, id)
+	}
 }
 
 type ImageSearch struct {
@@ -214,6 +217,7 @@ type ImageSearch struct {
 	PrevID     string
 	StopID     string
 	UpdateCh   chan string
+	done       chan struct{}
 }
 
 func NewImageSearch(a, b *discordgo.Message, links []string, nID, pID, sID string) *ImageSearch {
@@ -226,8 +230,12 @@ func NewImageSearch(a, b *discordgo.Message, links []string, nID, pID, sID strin
 		PrevID:     pID,
 		StopID:     sID,
 		UpdateCh:   make(chan string),
+		done:       make(chan struct{}),
 	}
 }
+
+// Done is closed when the search is removed from its cache. UpdateCh stays open.
+func (i *ImageSearch) Done() <-chan struct{} { return i.done }
 
 func (i *ImageSearch) AuthorID() string {
 	if i.AuthorMsg == nil || i.AuthorMsg.Author == nil {

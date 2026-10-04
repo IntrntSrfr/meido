@@ -264,11 +264,14 @@ func newUserInfoUserCommand(m *module) *bot.ModuleApplicationCommand {
 	bld := bot.NewModuleApplicationCommandBuilder(m, "info").
 		Type(discordgo.UserApplicationCommand)
 
-	run := func(msg *discord.DiscordApplicationCommand) {
+	run := func(msg *discord.DiscordApplicationCommand) error {
+		if msg.Data.Resolved == nil {
+			return bot.UserError("User information is unavailable.")
+		}
 		targetUser := msg.Data.Resolved.Users[msg.Data.TargetID]
 		targetMember := msg.Data.Resolved.Members[msg.Data.TargetID]
-		if targetUser == nil || targetMember == nil {
-			return
+		if targetUser == nil {
+			return bot.UserError("User information is unavailable.")
 		}
 
 		embed := builders.NewEmbedBuilder().
@@ -276,17 +279,18 @@ func newUserInfoUserCommand(m *module) *bot.ModuleApplicationCommand {
 			WithThumbnail(targetUser.AvatarURL("256")).
 			WithColor(msg.Discord.HighestColor(msg.Interaction.GuildID, targetUser.ID)).
 			AddField("ID | Mention", fmt.Sprintf("%v | <@!%v>", targetUser.ID, targetUser.ID), false).
-			AddField("Creation date", fmt.Sprintf("<t:%v:R>", utils.IDToTimestamp(targetUser.ID).Unix()), false).
-			AddField("Join date", fmt.Sprintf("<t:%v:R>", targetMember.JoinedAt.Unix()), false).
-			AddField("Roles", fmt.Sprint(len(targetMember.Roles)), true)
+			AddField("Creation date", fmt.Sprintf("<t:%v:R>", utils.IDToTimestamp(targetUser.ID).Unix()), false)
 
-		nick := targetMember.Nick
-		if nick != "" {
-			embed.AddField("Nickname", nick, true)
+		if targetMember != nil {
+			embed.AddField("Join date", fmt.Sprintf("<t:%v:R>", targetMember.JoinedAt.Unix()), false).AddField("Roles", fmt.Sprint(len(targetMember.Roles)), true)
+
+			nick := targetMember.Nick
+			if nick != "" {
+				embed.AddField("Nickname", nick, true)
+			}
 		}
-
-		_ = msg.RespondEmbed(embed.Build())
+		return msg.RespondEmbed(embed.Build())
 	}
 
-	return bld.Execute(run).Build()
+	return bld.Handle(run).Build()
 }
