@@ -10,7 +10,6 @@ import (
 	"github.com/intrntsrfr/meido/internal/module/fun"
 	"github.com/intrntsrfr/meido/internal/module/moderation"
 	"github.com/intrntsrfr/meido/internal/module/search"
-	testingmodule "github.com/intrntsrfr/meido/internal/module/testing"
 	"github.com/intrntsrfr/meido/internal/module/utility"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
@@ -35,7 +34,6 @@ func migratedBot(t *testing.T) (*bot.Bot, *mocks.DiscordSessionMock) {
 	for _, mod := range []bot.Module{
 		administration.New(b, logger),
 		fun.New(b, logger),
-		testingmodule.New(b, logger),
 		utility.New(b, nil, logger),
 		search.New(b, logger),
 		moderation.New(b, nil, logger),
@@ -43,7 +41,7 @@ func migratedBot(t *testing.T) (*bot.Bot, *mocks.DiscordSessionMock) {
 	} {
 		b.RegisterModule(mod)
 	}
-	require.Len(t, b.Modules, 7)
+	require.Len(t, b.Modules, 6)
 	require.NoError(t, b.ValidateInteractions())
 	return b, session
 }
@@ -61,29 +59,11 @@ func TestMigratedInteractionRegistrationAndPing(t *testing.T) {
 		commands += len(mod.ApplicationCommands())
 		components += len(mod.MessageComponents())
 	}
-	require.Equal(t, 26, commands)
+	require.Equal(t, 25, commands)
 	require.Equal(t, 6, components)
 	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "ping", CommandType: discordgo.ChatApplicationCommand}}, 2)
 	require.Equal(t, "Pong", calls[0].Response.Data.Content)
 	require.Contains(t, *calls[1].Edit.Content, "Delay:")
-}
-func TestMigratedPermissionSubcommands(t *testing.T) {
-	b, s := migratedBot(t)
-	for _, group := range []string{"user", "role"} {
-		for _, action := range []string{"get", "edit"} {
-			typ := discordgo.ApplicationCommandOptionUser
-			if group == "role" {
-				typ = discordgo.ApplicationCommandOptionRole
-			}
-			data := discordgo.ApplicationCommandInteractionData{Name: "permissions", CommandType: discordgo.ChatApplicationCommand,
-				Resolved: &discordgo.ApplicationCommandInteractionDataResolved{Users: map[string]*discordgo.User{"123": {ID: "123"}}, Roles: map[string]*discordgo.Role{"123": {ID: "123"}}},
-				Options:  []*discordgo.ApplicationCommandInteractionDataOption{{Name: group, Type: discordgo.ApplicationCommandOptionSubCommandGroup, Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: action, Type: discordgo.ApplicationCommandOptionSubCommand, Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: group, Type: typ, Value: "123"}}}}}},
-			}
-			calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, GuildID: "guild", Member: &discordgo.Member{User: &discordgo.User{ID: "owner"}}, Data: data}, 1)
-			require.Contains(t, calls[0].Response.Data.Content, action+" <@")
-			require.Contains(t, calls[0].Response.Data.Content, "123")
-		}
-	}
 }
 func TestMigratedHelpNavigationAndOwnership(t *testing.T) {
 	b, s := migratedBot(t)
@@ -207,4 +187,60 @@ func TestOwnerCommands(t *testing.T) {
 	prefix, err := b.FindCommand("ping")
 	require.NoError(t, err)
 	require.True(t, prefix.Enabled)
+}
+
+func TestPhaseThreeRegistration(t *testing.T) {
+	b, _ := migratedBot(t)
+
+	for _, name := range []string{
+		"lockdown", "unlock", "filterword", "filterwordlist", "clearfilter",
+		"setautorole", "removeautorole", "test", "prune", "convert",
+	} {
+		_, err := b.FindCommand(name)
+		require.Error(t, err, name)
+	}
+
+	for name, expected := range map[string][]string{
+		"kick":          {"user", "reason"},
+		"mute":          {"user", "duration", "reason"},
+		"unmute":        {"user"},
+		"warn":          {"add", "remove", "clear", "log", "count", "settings"},
+		"server":        {"info", "icon", "banner", "splash"},
+		"idtimestamp":   {"id"},
+		"invite":        nil,
+		"weather":       {"city"},
+		"msg":           {"channel", "message"},
+		"togglecommand": {"command"},
+	} {
+		cmd, err := b.FindApplicationCommand(name)
+		require.NoError(t, err, name)
+
+		var names []string
+		for _, option := range cmd.Options {
+			names = append(names, option.Name)
+		}
+		require.Equal(t, expected, names, name)
+	}
+}
+
+func TestWarningPermissions(t *testing.T) {
+	b, session := migratedBot(t)
+	for _, action := range []string{"add", "remove", "clear", "log", "settings"} {
+		data := discordgo.ApplicationCommandInteractionData{
+			Name:        "warn",
+			CommandType: discordgo.ChatApplicationCommand,
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+				{Name: action, Type: discordgo.ApplicationCommandOptionSubCommand},
+			},
+		}
+
+		calls := dispatch(t, b, session, &discordgo.Interaction{
+			Type:    discordgo.InteractionApplicationCommand,
+			GuildID: "guild",
+			Member:  &discordgo.Member{User: &discordgo.User{ID: "caller"}},
+			Data:    data,
+		}, 1)
+
+		require.Contains(t, calls[0].Response.Data.Content, "permission", action)
+	}
 }

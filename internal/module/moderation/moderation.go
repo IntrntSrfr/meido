@@ -1,7 +1,6 @@
 package moderation
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
-	"github.com/intrntsrfr/meido/pkg/utils"
 	"go.uber.org/zap"
 )
 
@@ -24,13 +22,12 @@ func New(b *bot.Bot, db database.DB, logger mio.Logger) bot.Module {
 	logger = logger.Named("Moderation")
 	return &module{
 		ModuleBase: bot.NewModule(b, "Moderation", logger),
-		db:         &ModerationDB{DB: db, IFilterDB: &FilterDB{db}, IWarnDB: &WarnDB{db}},
+		db:         &ModerationDB{DB: db, IWarnDB: &WarnDB{db}},
 	}
 }
 
 func (m *module) Hook() error {
 	m.Bot.Discord.AddEventHandlerOnce(checkWarnInterval(m))
-	m.Bot.Discord.AddEventHandler(addAutoRoleOnJoin(m))
 
 	if err := m.RegisterApplicationCommands(
 		banSlash(m),
@@ -52,11 +49,6 @@ func (m *module) Hook() error {
 		return err
 	}
 
-	err := m.RegisterPassives(newCheckFilterPassive(m))
-	if err != nil {
-		return err
-	}
-
 	return m.RegisterCommands(
 		newBanCommand(m),
 		newUnbanCommand(m),
@@ -67,17 +59,9 @@ func (m *module) Hook() error {
 		newWarnLogCommand(m),
 		newClearAllWarnsCommand(m),
 		newWarnCountCommand(m),
-		newFilterWordCommand(m),
-		newClearFilterCommand(m),
-		newFilterWordListCommand(m),
 		newModerationSettingsCommand(m),
-		newLockdownChannelCommand(m),
-		newUnlockChannelCommand(m),
 		newMuteCommand(m),
 		newUnmuteCommand(m),
-		//newSetAutoRoleCommand(m),
-		//newRemoveAutoRoleCommand(m),
-		//newPruneCommand(m),
 	)
 }
 
@@ -295,79 +279,4 @@ func (m *module) kickCommand(msg *discord.DiscordMessage) {
 		return
 	}
 	_, _ = msg.ReplyEmbed(embed)
-}
-
-func newPruneCommand(m *module) *bot.ModuleCommand {
-	return &bot.ModuleCommand{
-		Mod:              m,
-		Name:             "prune",
-		Description:      "Prunes all of Meido's messages in the last 100 messages. Amount of messages can be specified, but max 100. If a user is specified, it removes all messages from that user in the last 100 messages.",
-		Triggers:         []string{"m?prune"},
-		Usage:            "m?prune <user> <amount>",
-		Cooldown:         time.Second * 2,
-		CooldownScope:    bot.CooldownScopeChannel,
-		RequiredPerms:    discordgo.PermissionManageMessages,
-		CheckBotPerms:    true,
-		RequiresUserType: bot.UserTypeAny,
-		AllowedTypes:     discord.MessageTypeCreate,
-		AllowDMs:         false,
-		Enabled:          true,
-		Execute:          m.pruneCommand,
-	}
-}
-
-func (m *module) pruneCommand(msg *discord.DiscordMessage) {
-	if len(msg.Args()) == 1 {
-		pruneMessages(msg, msg.Discord.BotUser().ID, 100)
-	} else if len(msg.Args()) == 2 {
-		if member, err := msg.GetMemberAtArg(1); err == nil {
-			pruneMessages(msg, member.User.ID, 100)
-			return
-		}
-
-		if !utils.IsNumber(msg.Args()[1]) {
-			return
-		}
-		num, _ := strconv.Atoi(msg.Args()[1])
-		pruneMessages(msg, "", num)
-	} else if len(msg.Args()) == 3 {
-		member, err := msg.GetMemberAtArg(1)
-		if err != nil {
-			return
-		}
-		if !utils.IsNumber(msg.Args()[2]) {
-			return
-		}
-		num, _ := strconv.Atoi(msg.Args()[2])
-		pruneMessages(msg, member.User.ID, num+1) // +1 because the command itself adds 1 new message
-	}
-}
-
-// pruneMessages prunes messages in the DiscordMessage channel. It only prunes
-// messages where the author ID corresponds to the ID given. If the ID given is
-// empty, it prunes all messages. It prunes the amount of messages that the
-// Session.State allows, or how many are available, or the amount given.
-func pruneMessages(msg *discord.DiscordMessage, memberID string, amount int) {
-	ch, err := msg.Discord.Channel(msg.ChannelID())
-	if err != nil {
-		return
-	}
-	targets := []string{}
-	for i := len(ch.Messages) - 1; i >= 0; i-- {
-		msg := ch.Messages[i]
-		if memberID == "" || (msg.Author != nil && memberID == msg.Author.ID) {
-			targets = append(targets, msg.ID)
-		}
-		if len(targets) == amount {
-			break
-		}
-	}
-	if len(targets) == 0 {
-		return
-	}
-	if err = msg.Discord.Sess.ChannelMessagesBulkDelete(msg.ChannelID(), targets); err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
-		return
-	}
-	_, _ = msg.ReplyAndDelete(fmt.Sprintf("Pruned %v messages!", len(targets)), time.Second*2)
 }

@@ -15,8 +15,8 @@ A multipurpose Discord bot written in Golang, using [DiscordGo](https://github.c
 
 Meido (メイド), is a multipurpose Discord bot written in Golang, using [DiscordGo](https://github.com/bwmarrin/discordgo/).
 Meido's main focus is to be a useful, helpful and fun bot for servers of all sizes. Meido provides simple yet effective
-ways to help control a server. It has several commands used for moderation, such as a word filter, warning system,
-autoroles and userroles. Simplicity and a good user experience is what I would like for Meido to aim for, and so I
+ways to help control a server, including warnings, timeouts and custom roles.
+Simplicity and a good user experience is what I would like for Meido to aim for, and so I
 hope she can be of service!
 
 ## Features
@@ -27,8 +27,7 @@ Features include:
 
 * Moderation
   * Ban / Unban
-  * Filter and warns
-  * Lockdowns
+  * Warnings and kicks
   * Timeouts
 * Custom roles
 * Search functions such as YouTube or images
@@ -44,7 +43,6 @@ The feature list will increase as time goes.
 Some ideas for more features include:
 
 * Gambling
-* Autoroles
 
 Ideas for other features are more than welcome!
 

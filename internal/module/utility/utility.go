@@ -84,29 +84,6 @@ func (m *module) Hook() error {
 	return nil
 }
 
-func NewConvertCommand(m *module) *bot.ModuleCommand {
-	return &bot.ModuleCommand{
-		Mod:              m,
-		Name:             "convert",
-		Description:      "Converts between units",
-		Triggers:         []string{"m?convert"},
-		Usage:            "m?convert kg lb 50",
-		Cooldown:         0,
-		CooldownScope:    bot.CooldownScopeChannel,
-		RequiredPerms:    0,
-		CheckBotPerms:    false,
-		RequiresUserType: bot.UserTypeAny,
-		AllowedTypes:     discord.MessageTypeCreate,
-		AllowDMs:         true,
-		Enabled:          true,
-		Execute: func(msg *discord.DiscordMessage) {
-			if len(msg.Args()) < 4 {
-				return
-			}
-		},
-	}
-}
-
 // newPingCommand returns a new ping command.
 func newPingCommand(m *module) *bot.ModuleCommand {
 	return &bot.ModuleCommand{

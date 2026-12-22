@@ -15,7 +15,6 @@ import (
 	"github.com/intrntsrfr/meido/internal/module/fun"
 	"github.com/intrntsrfr/meido/internal/module/moderation"
 	"github.com/intrntsrfr/meido/internal/module/search"
-	"github.com/intrntsrfr/meido/internal/module/testing"
 	"github.com/intrntsrfr/meido/internal/module/utility"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
@@ -61,7 +60,6 @@ func (m *Meido) Close() {
 func (m *Meido) registerModules() {
 	modules := []bot.Module{
 		administration.New(m.Bot, m.logger),
-		testing.New(m.Bot, m.logger),
 		fun.New(m.Bot, m.logger),
 		fishing.New(m.Bot, m.db, m.logger),
 		utility.New(m.Bot, m.db, m.logger),
@@ -121,17 +119,7 @@ func statusLoop(m *Meido) func(s *discordgo.Session, r *discordgo.Ready) {
 				case 2:
 					name = "around with fish"
 					statusType = discordgo.ActivityTypeGame
-					/*
-						case 3:
-							name = "m?fish"
-							statusType = discordgo.ActivityTypeGame
-						case 4:
-							name = "Changed custom role commands"
-							statusType = discordgo.ActivityTypeGame
-						case 5:
-							name = "Auto roles are added!! Wow!!"
-							statusType = discordgo.ActivityTypeGame
-					*/
+
 				}
 
 				_ = s.UpdateStatusComplex(discordgo.UpdateStatusData{

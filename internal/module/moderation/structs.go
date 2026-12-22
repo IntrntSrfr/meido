@@ -14,10 +14,3 @@ type Warn struct {
 	ClearedByID *string    `db:"cleared_by_id"`
 	ClearedAt   *time.Time `db:"cleared_at"`
 }
-
-// Filter represents a filtered phrase that the bot should look out for
-type Filter struct {
-	UID     int    `db:"uid"`
-	GuildID string `db:"guild_id"`
-	Phrase  string `db:"phrase"`
-}

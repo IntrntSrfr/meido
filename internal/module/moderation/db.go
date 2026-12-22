@@ -8,52 +8,12 @@ import (
 
 type IModerationDB interface {
 	database.DB
-	IFilterDB
 	IWarnDB
 }
 
 type ModerationDB struct {
 	database.DB
-	IFilterDB
 	IWarnDB
-}
-
-type IFilterDB interface {
-	CreateGuildFilter(guildID, phrase string) error
-	GetGuildFilterByPhrase(guildID, phrase string) (*Filter, error)
-	GetGuildFilters(guildID string) ([]*Filter, error)
-	DeleteGuildFilter(filterID int) error
-	DeleteGuildFilters(guildID string) error
-}
-
-type FilterDB struct {
-	database.DB
-}
-
-func (db *FilterDB) CreateGuildFilter(guildID, phrase string) error {
-	_, err := db.Conn().Exec("INSERT INTO filter VALUES (DEFAULT, $1, $2)", guildID, phrase)
-	return err
-}
-
-func (db *FilterDB) GetGuildFilterByPhrase(guildID, phrase string) (*Filter, error) {
-	var filter Filter
-	err := db.Conn().Get(&filter, "SELECT * FROM filter WHERE guild_id = $1 AND phrase = $2", guildID, phrase)
-	return &filter, err
-}
-
-func (db *FilterDB) GetGuildFilters(guildID string) ([]*Filter, error) {
-	var filters []*Filter
-	err := db.Conn().Select(&filters, "SELECT * FROM filter WHERE guild_id=$1", guildID)
-	return filters, err
-}
-func (db *FilterDB) DeleteGuildFilter(filterID int) error {
-	_, err := db.Conn().Exec("DELETE FROM filter WHERE uid=$1", filterID)
-	return err
-}
-
-func (db *FilterDB) DeleteGuildFilters(guildID string) error {
-	_, err := db.Conn().Exec("DELETE FROM filter WHERE guild_id=$1", guildID)
-	return err
 }
 
 type IWarnDB interface {
