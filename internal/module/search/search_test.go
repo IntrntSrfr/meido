@@ -144,3 +144,15 @@ func TestPrefixNoticePersistsThroughPagination(t *testing.T) {
 	require.Contains(t, page.Footer.Text, "/image")
 	require.Equal(t, "one", embed.Image.URL)
 }
+
+func (stubSearch) GetWeatherData(query string) (*service.WeatherResponse, error) {
+	return &service.WeatherResponse{Name: query, ID: 123}, nil
+}
+
+func TestWeatherEmbed(t *testing.T) {
+	m := &module{search: stubSearch{}}
+	embed, err := m.weather("Oslo")
+	require.NoError(t, err)
+	require.Contains(t, embed.Description, "Oslo")
+	require.Contains(t, embed.Footer.Text, "openweathermap.org")
+}

@@ -39,7 +39,11 @@ func New(b *bot.Bot, logger mio.Logger) bot.Module {
 }
 
 func (m *module) Hook() error {
-	if err := m.RegisterApplicationCommands(searchSlash(m, "youtube"), searchSlash(m, "image")); err != nil {
+	if err := m.RegisterApplicationCommands(
+		newWeatherSlash(m),
+		searchSlash(m, "youtube"),
+		searchSlash(m, "image"),
+	); err != nil {
 		return err
 	}
 	if err := m.RegisterMessageComponents(newImageComponentHandler(m)); err != nil {
@@ -79,29 +83,71 @@ func newWeatherCommand(m *module) *bot.ModuleCommand {
 			if query == "" {
 				return
 			}
-			d, err := m.search.GetWeatherData(query)
+			embed, err := m.weather(query)
 			if err != nil {
-				_, _ = msg.Reply("I could not find that city :(")
+				_, _ = msg.Reply(err.Error())
 				return
 			}
-			f := iutils.CelsiusToFahrenheit
-			embed := builders.NewEmbedBuilder().
-				WithDescription(fmt.Sprintf("Weather in [%v, %v](https://openweathermap.org/city/%v)", d.Name, d.Sys.Country, d.ID)).
-				WithOkColor()
-
-			if len(d.Weather) > 0 {
-				embed.AddField("⛅ Weather", d.Weather[0].Main, true)
-			}
-			embed.AddField("🌡️ Temperature", fmt.Sprintf("%.1f°C / %.1f°F", d.Main.Temp, f(d.Main.Temp)), true).
-				AddField("Min | Max", fmt.Sprintf("%.1f°C | %.1f°C\n%.1f°F | %.1f°F",
-					d.Main.TempMin, d.Main.TempMax, f(d.Main.TempMin), f(d.Main.TempMax)), true).
-				AddField("💨 Wind", fmt.Sprintf("%.1f m/s", d.Wind.Speed), true).
-				AddField("🌅 Sunrise", fmt.Sprintf("<t:%v:R>", d.Sys.Sunrise), true).
-				AddField("🌇 Sunset", fmt.Sprintf("<t:%v:R>", d.Sys.Sunset), true).
-				WithFooter("Powered by openweathermap.org", "")
-			_, _ = msg.ReplyEmbed(embed.Build())
+			_, _ = msg.ReplyEmbed(embed)
 		},
 	}
+}
+
+func newWeatherSlash(m *module) *bot.ModuleApplicationCommand {
+	cmd := bot.NewSlashCommand(m, "weather").
+		Description("Look up the weather in a city").
+		AddOption(&discordgo.ApplicationCommandOption{
+			Name:        "city",
+			Description: "City name and optional country code",
+			Type:        discordgo.ApplicationCommandOptionString,
+			Required:    true,
+		})
+
+	run := func(it *discord.DiscordApplicationCommand) error {
+		city, err := it.OptionString("city")
+		if err != nil || strings.TrimSpace(city) == "" {
+			return bot.UserError("Enter a city.")
+		}
+
+		if err := it.Defer(); err != nil {
+			return err
+		}
+
+		embed, err := m.weather(strings.TrimSpace(city))
+		if err != nil {
+			return err
+		}
+		return iutils.EditEmbed(it, embed)
+	}
+
+	return cmd.Handle(run).Build()
+}
+
+func (m *module) weather(query string) (*discordgo.MessageEmbed, error) {
+	d, err := m.search.GetWeatherData(query)
+	if err != nil {
+		return nil, bot.UserError("I could not find that city :(")
+	}
+
+	f := iutils.CelsiusToFahrenheit
+	link := fmt.Sprintf("https://openweathermap.org/city/%d", d.ID)
+
+	embed := builders.NewEmbedBuilder().
+		WithDescription(fmt.Sprintf("Weather in [%s, %s](%s)", d.Name, d.Sys.Country, link)).
+		WithOkColor()
+
+	if len(d.Weather) > 0 {
+		embed.AddField("⛅ Weather", d.Weather[0].Main, true)
+	}
+	embed.AddField("🌡️ Temperature", fmt.Sprintf("%.1f°C / %.1f°F", d.Main.Temp, f(d.Main.Temp)), true).
+		AddField("Min | Max", fmt.Sprintf("%.1f°C | %.1f°C\n%.1f°F | %.1f°F",
+			d.Main.TempMin, d.Main.TempMax, f(d.Main.TempMin), f(d.Main.TempMax)), true).
+		AddField("💨 Wind", fmt.Sprintf("%.1f m/s", d.Wind.Speed), true).
+		AddField("🌅 Sunrise", fmt.Sprintf("<t:%v:R>", d.Sys.Sunrise), true).
+		AddField("🌇 Sunset", fmt.Sprintf("<t:%v:R>", d.Sys.Sunset), true).
+		WithFooter("Powered by openweathermap.org", "")
+
+	return embed.Build(), nil
 }
 
 func newYouTubeCommand(m *module) *bot.ModuleCommand {

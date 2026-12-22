@@ -1,16 +1,13 @@
 package administration
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
-	"github.com/intrntsrfr/meido/pkg/utils"
 	"github.com/intrntsrfr/meido/pkg/utils/builders"
 )
 
@@ -31,6 +28,10 @@ func (m *module) Hook() error {
 	if err := m.RegisterPassives(newForwardDmsPassive(m)); err != nil {
 		return err
 	}
+	if err := m.RegisterApplicationCommands(newMessageSlash(m), newToggleSlash(m)); err != nil {
+		return err
+	}
+
 	return m.RegisterCommands(
 		newToggleCommandCommand(m),
 		newMessageCommand(m),
@@ -56,25 +57,9 @@ func newMessageCommand(m *module) *bot.ModuleCommand {
 			if len(msg.Args()) < 3 {
 				return
 			}
-			chID := msg.Args()[1]
-			text := strings.Join(msg.Args()[1:], " ")
-
-			if !utils.IsNumber(chID) {
-				return
-			}
-
-			var data discordgo.MessageSend
-			err := json.Unmarshal([]byte(text), &data)
-			if err != nil {
-				_, _ = msg.Reply("There was an issue")
-				return
-			}
-
-			if _, err := msg.Sess.ChannelMessageSendComplex(chID, &data); err != nil {
-				_, _ = msg.Reply("Could not deliver message")
-				return
-			}
-			_, _ = msg.Reply("Message delivered")
+			content := strings.Join(msg.RawArgs()[2:], " ")
+			result := sendMessage(msg.Sess, msg.Args()[1], content)
+			_, _ = msg.Reply(result)
 		},
 	}
 }
@@ -95,17 +80,12 @@ func newToggleCommandCommand(m *module) *bot.ModuleCommand {
 		AllowDMs:         true,
 		Enabled:          true,
 		Execute: func(msg *discord.DiscordMessage) {
-			if cmd, err := m.Bot.FindCommand(msg.RawContent()); err == nil {
-				if cmd.Name == "togglecommand" {
-					return
-				}
-				cmd.Enabled = !cmd.Enabled
-				if cmd.Enabled {
-					_, _ = msg.Reply(fmt.Sprintf("Enabled command %v", cmd.Name))
-					return
-				}
-				_, _ = msg.Reply(fmt.Sprintf("Disabled command %v", cmd.Name))
+			if len(msg.Args()) < 2 {
+				return
 			}
+
+			name := strings.Join(msg.Args()[1:], " ")
+			_, _ = msg.Reply(m.toggle(name, false))
 		},
 	}
 }

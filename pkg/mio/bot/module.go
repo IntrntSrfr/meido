@@ -158,7 +158,10 @@ func (m *ModuleBase) allowsMessage(msg *discord.DiscordMessage) bool {
 }
 
 func (m *ModuleBase) handleCommand(cmd *ModuleCommand, msg *discord.DiscordMessage) {
-	if !cmd.Enabled || !cmd.allowsMessage(msg) {
+	cmd.enabledMu.Lock()
+	enabled := cmd.Enabled
+	cmd.enabledMu.Unlock()
+	if !enabled || !cmd.allowsMessage(msg) {
 		return
 	}
 
@@ -455,6 +458,7 @@ const (
 
 // ModuleCommand represents a command for a Module.
 type ModuleCommand struct {
+	enabledMu        sync.Mutex
 	Mod              Module
 	Name             string
 	Description      string
@@ -469,6 +473,15 @@ type ModuleCommand struct {
 	AllowDMs         bool
 	Enabled          bool
 	Execute          func(*discord.DiscordMessage) `json:"-"`
+}
+
+// Toggle changes the command's runtime state and returns the new value.
+func (cmd *ModuleCommand) Toggle() bool {
+	cmd.enabledMu.Lock()
+	defer cmd.enabledMu.Unlock()
+
+	cmd.Enabled = !cmd.Enabled
+	return cmd.Enabled
 }
 
 func (cmd *ModuleCommand) allowsMessage(msg *discord.DiscordMessage) bool {

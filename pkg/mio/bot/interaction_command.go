@@ -3,6 +3,7 @@ package bot
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -23,7 +24,9 @@ type InteractionPolicy struct {
 	CooldownScope   CooldownScope
 	AuthorParam     string
 }
+
 type ModuleApplicationCommand struct {
+	enabledMu sync.Mutex
 	*discordgo.ApplicationCommand
 	InteractionPolicy
 	Mod          Module
@@ -31,6 +34,16 @@ type ModuleApplicationCommand struct {
 	handlers     map[string]ApplicationHandler
 	autocomplete map[string]map[string]AutocompleteHandler
 }
+
+// Toggle affects dispatch without changing the registration on Discord.
+func (cmd *ModuleApplicationCommand) Toggle() bool {
+	cmd.enabledMu.Lock()
+	defer cmd.enabledMu.Unlock()
+
+	cmd.Enabled = !cmd.Enabled
+	return cmd.Enabled
+}
+
 type ModuleMessageComponent struct {
 	InteractionPolicy
 	Mod    Module

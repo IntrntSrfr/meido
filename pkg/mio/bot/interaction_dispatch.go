@@ -132,7 +132,11 @@ func (m *ModuleBase) runApplicationCommand(c *ModuleApplicationCommand, it *disc
 			handleInteractionError(m.Logger, it.DiscordInteraction, fmt.Errorf("handler panic: %v", r))
 		}
 	}()
-	if err := m.checkInteraction(c.InteractionPolicy, it.DiscordInteraction, nil); err != nil {
+	c.enabledMu.Lock()
+	policy := c.InteractionPolicy
+	c.enabledMu.Unlock()
+
+	if err := m.checkInteraction(policy, it.DiscordInteraction, nil); err != nil {
 		handleInteractionError(m.Logger, it.DiscordInteraction, err)
 		return
 	}
@@ -161,7 +165,7 @@ func (m *ModuleBase) runApplicationCommand(c *ModuleApplicationCommand, it *disc
 		handleInteractionError(m.Logger, it.DiscordInteraction, UserError("This command is no longer available."))
 		return
 	}
-	if err := m.acquireInteraction(c.InteractionPolicy, it.DiscordInteraction, fmt.Sprintf("%d:%s", c.Type, it.CommandPath())); err != nil {
+	if err := m.acquireInteraction(policy, it.DiscordInteraction, fmt.Sprintf("%d:%s", c.Type, it.CommandPath())); err != nil {
 		handleInteractionError(m.Logger, it.DiscordInteraction, err)
 		return
 	}

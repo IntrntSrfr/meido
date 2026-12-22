@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/intrntsrfr/meido/internal/module/administration"
 	"github.com/intrntsrfr/meido/internal/module/customrole"
 	"github.com/intrntsrfr/meido/internal/module/fun"
 	"github.com/intrntsrfr/meido/internal/module/moderation"
@@ -26,11 +27,23 @@ func migratedBot(t *testing.T) (*bot.Bot, *mocks.DiscordSessionMock) {
 	logger := mio.NewDiscardLogger()
 	session := mocks.NewDiscordSession("", 1)
 	session.State().User = &discordgo.User{ID: "bot"}
-	b := bot.NewBotBuilder(cfg).WithLogger(logger).WithDiscord(discord.NewTestDiscord(cfg, session, logger)).Build()
-	for _, mod := range []bot.Module{fun.New(b, logger), testingmodule.New(b, logger), utility.New(b, nil, logger), search.New(b, logger), moderation.New(b, nil, logger), customrole.New(b, nil, logger)} {
+	b := bot.NewBotBuilder(cfg).
+		WithLogger(logger).
+		WithDiscord(discord.NewTestDiscord(cfg, session, logger)).
+		Build()
+
+	for _, mod := range []bot.Module{
+		administration.New(b, logger),
+		fun.New(b, logger),
+		testingmodule.New(b, logger),
+		utility.New(b, nil, logger),
+		search.New(b, logger),
+		moderation.New(b, nil, logger),
+		customrole.New(b, nil, logger),
+	} {
 		b.RegisterModule(mod)
 	}
-	require.Len(t, b.Modules, 6)
+	require.Len(t, b.Modules, 7)
 	require.NoError(t, b.ValidateInteractions())
 	return b, session
 }
@@ -48,7 +61,7 @@ func TestMigratedInteractionRegistrationAndPing(t *testing.T) {
 		commands += len(mod.ApplicationCommands())
 		components += len(mod.MessageComponents())
 	}
-	require.Equal(t, 23, commands)
+	require.Equal(t, 26, commands)
 	require.Equal(t, 6, components)
 	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "ping", CommandType: discordgo.ChatApplicationCommand}}, 2)
 	require.Equal(t, "Pong", calls[0].Response.Data.Content)
@@ -160,4 +173,38 @@ func TestHelpPrefersSlashCommand(t *testing.T) {
 	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "help", CommandType: discordgo.ChatApplicationCommand,
 		Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "command", Type: discordgo.ApplicationCommandOptionString, Value: "myrole"}}}}, 1)
 	require.Contains(t, calls[0].Response.Data.Embeds[0].Description, "/myrole color hex")
+}
+
+func TestOwnerCommands(t *testing.T) {
+	b, session := migratedBot(t)
+	b.Config.Set("owner_ids", []string{"owner"})
+
+	command := func(name, user string) *discordgo.Interaction {
+		return &discordgo.Interaction{
+			Type: discordgo.InteractionApplicationCommand,
+			User: &discordgo.User{ID: user},
+			Data: discordgo.ApplicationCommandInteractionData{
+				Name:        name,
+				CommandType: discordgo.ChatApplicationCommand,
+				Options: []*discordgo.ApplicationCommandInteractionDataOption{
+					{Name: "command", Type: discordgo.ApplicationCommandOptionString, Value: "/ping"},
+				},
+			},
+		}
+	}
+
+	for _, name := range []string{"msg", "togglecommand"} {
+		calls := dispatch(t, b, session, command(name, "other"), 1)
+		require.Contains(t, calls[0].Response.Data.Content, "owner only")
+	}
+
+	calls := dispatch(t, b, session, command("togglecommand", "owner"), 1)
+	require.Equal(t, "Disabled /ping.", calls[0].Response.Data.Content)
+
+	calls = dispatch(t, b, session, command("ping", "other"), 1)
+	require.Contains(t, calls[0].Response.Data.Content, "disabled")
+
+	prefix, err := b.FindCommand("ping")
+	require.NoError(t, err)
+	require.True(t, prefix.Enabled)
 }
