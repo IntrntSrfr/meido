@@ -37,11 +37,21 @@ func (m *module) Hook() error {
 		unbanSlash(m),
 		hackbanSlash(m),
 		newKickSlash(m),
+		newWarnSlash(m),
 		newTimeoutSlash(m, "mute"),
 		newTimeoutSlash(m, "unmute"),
 	); err != nil {
 		return err
 	}
+
+	if err := m.Component("warn:{action}:{owner}:{target}:{latest}:{expires}").
+		GuildOnly().
+		RequireAuthor("owner").
+		RequireUserPermissions(discordgo.PermissionBanMembers).
+		Handle(m.handleWarningMenu); err != nil {
+		return err
+	}
+
 	err := m.RegisterPassives(newCheckFilterPassive(m))
 	if err != nil {
 		return err

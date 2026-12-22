@@ -57,6 +57,7 @@ func (db *FilterDB) DeleteGuildFilters(guildID string) error {
 }
 
 type IWarnDB interface {
+	ClearWarnings(guildID, userID, authorID string, selected, latest int) (int64, error)
 	CreateMemberWarn(guildID, userID, reason, authorID string) error
 	GetGuildWarns(guildID string) ([]*Warn, error)
 	GetGuildWarnsIfActive(guildID string) ([]*Warn, error)
@@ -110,4 +111,19 @@ func (db *WarnDB) UpdateMemberWarn(warn *Warn) error {
 	_, err := db.Conn().Exec("UPDATE warn SET is_valid=false, cleared_by_id=$1, cleared_at=$2 WHERE uid = $3",
 		warn.ClearedByID, warn.ClearedAt, warn.UID)
 	return err
+}
+
+// ClearWarnings only updates active rows from the original prompt.
+func (db *WarnDB) ClearWarnings(guildID, userID, authorID string, selected, latest int) (int64, error) {
+	const query = `
+		UPDATE warn
+		SET is_valid = false, cleared_by_id = $1, cleared_at = $2
+		WHERE guild_id = $3 AND user_id = $4 AND is_valid
+		  AND uid <= $5 AND ($6 = 0 OR uid = $6)`
+
+	result, err := db.Conn().Exec(query, authorID, time.Now(), guildID, userID, latest, selected)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

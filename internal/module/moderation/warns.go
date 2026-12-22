@@ -1,7 +1,6 @@
 package moderation
 
 import (
-	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/utils/builders"
-	"go.uber.org/zap"
 )
 
 func newWarnCommand(m *module) *bot.ModuleCommand {
@@ -36,17 +34,6 @@ func newWarnCommand(m *module) *bot.ModuleCommand {
 
 func (m *module) warnCommand(msg *discord.DiscordMessage) {
 	if len(msg.Args()) < 2 {
-		return
-	}
-
-	gc, err := m.db.GetGuild(msg.GuildID())
-	if err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
-		return
-	}
-
-	if !gc.UseWarns {
-		_, _ = msg.Reply("Warnings are not enabled")
 		return
 	}
 
@@ -75,51 +62,22 @@ func (m *module) warnCommand(msg *discord.DiscordMessage) {
 		reason = strings.Join(msg.RawArgs()[2:], " ")
 	}
 
-	warns, err := m.db.GetMemberWarnsIfActive(msg.GuildID(), targetMember.User.ID)
+	text, err := m.issueWarning(msg.GuildID(), msg.AuthorID(), targetMember, reason)
 	if err != nil {
+		m.warningError(msg, err)
 		return
 	}
-	warnCount := len(warns)
+	_, _ = msg.Reply(text)
+}
 
-	g, err := msg.Discord.Guild(msg.GuildID())
-	if err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
-		return
-	}
-
-	if err := m.db.CreateMemberWarn(msg.GuildID(), targetMember.User.ID, reason, msg.AuthorID()); err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
+func (m *module) warningError(msg *discord.DiscordMessage, err error) {
+	if userErr, ok := err.(bot.UserError); ok {
+		_, _ = msg.Reply(userErr.Error())
 		return
 	}
 
-	userChannel, userChError := msg.Discord.Sess.UserChannelCreate(targetMember.User.ID)
-	if warnCount+1 < gc.MaxWarns {
-		if userChError == nil {
-			_, _ = msg.Discord.Sess.ChannelMessageSend(userChannel.ID, fmt.Sprintf("You have been warned in %v.\nYou were warned for: %v\nYou now have %v/%v warnings",
-				g.Name, reason, warnCount+1, gc.MaxWarns))
-		}
-		_, _ = msg.Reply(fmt.Sprintf("%v has been warned\nThey now have %v/%v warnings", targetMember.Mention(), warnCount+1, gc.MaxWarns))
-		return
-	}
-
-	if userChError == nil {
-		_, _ = msg.Discord.Sess.ChannelMessageSend(userChannel.ID, fmt.Sprintf("You have been banned from %v for acquiring %v warnings.\nLast warning was: %v",
-			g.Name, gc.MaxWarns, reason))
-	}
-	if err := msg.Discord.Sess.GuildBanCreateWithReason(g.ID, targetMember.User.ID, fmt.Sprintf("Acquired %v warnings.", gc.MaxWarns), 0); err != nil {
-		_, _ = msg.Reply("Failed to ban user!")
-		return
-	}
-
-	t := time.Now()
-	for _, warn := range warns {
-		warn.IsValid = false
-		warn.ClearedByID = &msg.Discord.BotUser().ID
-		warn.ClearedAt = &t
-		if err := m.db.UpdateMemberWarn(warn); err != nil {
-			m.Logger.Error("could not update warn", zap.Error(err), zap.Int("warnID", warn.UID))
-		}
-	}
+	m.Logger.Error("Warning operation failed", "error", err)
+	_, _ = msg.Reply("There was an issue, please try again!")
 }
 
 func newWarnLogCommand(m *module) *bot.ModuleCommand {
@@ -298,73 +256,12 @@ func (m *module) clearwarnCommand(msg *discord.DiscordMessage) {
 		return
 	}
 
-	entries, err := m.db.GetMemberWarnsIfActive(msg.GuildID(), targetMember.User.ID)
-	if err != nil && err != sql.ErrNoRows {
-		_, _ = msg.Reply("There was an issue, please try again!")
-		return
-	} else if err == sql.ErrNoRows || len(entries) == 0 {
-		_, _ = msg.Reply("User has no active warns")
-		return
-	}
-
-	sb := strings.Builder{}
-	sb.WriteString("Which warn would you like to remove? [1-10]\n")
-	for i, entry := range entries {
-		sb.WriteString(fmt.Sprintf("`%2v.` | '%v' given %v\n", i+1, entry.Reason, humanize.Time(entry.GivenAt)))
-	}
-	sb.WriteString("\nType `cancel` to exit")
-	menu, err := msg.Reply(sb.String())
+	menu, err := m.warningPrompt(msg.GuildID(), msg.AuthorID(), targetMember.User, false)
 	if err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
+		m.warningError(msg, err)
 		return
 	}
-
-	key := fmt.Sprintf("%v:%v", msg.ChannelID(), msg.AuthorID())
-	cb, err := m.Bot.Callbacks.Make(key)
-	if err != nil {
-		return
-	}
-
-	var n int
-	var reply *discord.DiscordMessage
-	// this needs a timeout
-	for {
-		select {
-		case reply = <-cb:
-		case <-time.After(time.Second * 30):
-			m.Bot.Callbacks.Delete(key)
-			_ = msg.Sess.ChannelMessageDelete(menu.ChannelID, menu.ID)
-			return
-		}
-
-		if strings.ToLower(reply.RawContent()) == "cancel" {
-			m.Bot.Callbacks.Delete(key)
-			_ = msg.Sess.ChannelMessageDelete(menu.ChannelID, menu.ID)
-			_ = msg.Sess.ChannelMessageDelete(reply.Message.ChannelID, reply.Message.ID)
-			return
-		}
-
-		n, err = strconv.Atoi(reply.RawContent())
-		if err == nil && n-1 >= 0 && n-1 < len(entries) {
-			break
-		}
-	}
-
-	m.Bot.Callbacks.Delete(key)
-	_ = msg.Sess.ChannelMessageDelete(menu.ChannelID, menu.ID)
-	_ = msg.Sess.ChannelMessageDelete(reply.Message.ChannelID, reply.Message.ID)
-
-	selectedEntry := entries[n-1]
-	t := time.Now()
-	selectedEntry.IsValid = false
-	selectedEntry.ClearedByID = &msg.Message.Author.ID
-	selectedEntry.ClearedAt = &t
-	selectedEntry.IsValid = false
-	if err := m.db.UpdateMemberWarn(selectedEntry); err != nil {
-		_, _ = msg.Reply("Failed to update warning, please try again")
-		return
-	}
-	_, _ = msg.Reply("Updated warning")
+	_, _ = msg.ReplyComplex(menu)
 }
 
 func newClearAllWarnsCommand(m *module) *bot.ModuleCommand {
@@ -396,20 +293,10 @@ func (m *module) clearallwarnsCommand(msg *discord.DiscordMessage) {
 		return
 	}
 
-	warns, err := m.db.GetMemberWarns(msg.GuildID(), targetMember.User.ID)
+	menu, err := m.warningPrompt(msg.GuildID(), msg.AuthorID(), targetMember.User, true)
 	if err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
+		m.warningError(msg, err)
 		return
 	}
-
-	t := time.Now()
-	for _, warn := range warns {
-		warn.IsValid = false
-		warn.ClearedByID = &msg.Message.Author.ID
-		warn.ClearedAt = &t
-		if err := m.db.UpdateMemberWarn(warn); err != nil {
-			m.Logger.Error("could not update warn", zap.Error(err), zap.Int("warnID", warn.UID))
-		}
-	}
-	_, _ = msg.Reply(fmt.Sprintf("Cleared active warns issued to %v", targetMember.Mention()))
+	_, _ = msg.ReplyComplex(menu)
 }
