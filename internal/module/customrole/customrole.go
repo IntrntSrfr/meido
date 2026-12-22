@@ -1,23 +1,19 @@
 package customrole
 
 import (
-	"database/sql"
 	"fmt"
 	"strings"
-	"text/tabwriter"
 	"time"
 
-	"github.com/g4s8/hexcolor"
+	"github.com/bwmarrin/discordgo"
 	"github.com/intrntsrfr/meido/internal/database"
+	iutils "github.com/intrntsrfr/meido/internal/utils"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
-	"github.com/intrntsrfr/meido/pkg/utils"
 	"github.com/intrntsrfr/meido/pkg/utils/builders"
 
 	"go.uber.org/zap"
-
-	"github.com/bwmarrin/discordgo"
 )
 
 type module struct {
@@ -38,6 +34,11 @@ func (m *module) Hook() error {
 		go clearDeletedRoles(m)
 	})
 
+	if err := m.RegisterApplicationCommands(
+		myRoleSlash(m),
+		customRoleSlash(m)); err != nil {
+		return err
+	}
 	return m.RegisterCommands(
 		newSetCustomRoleCommand(m),
 		newRemoveCustomRoleCommand(m),
@@ -132,23 +133,8 @@ func newSetCustomRoleCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			// if a custom role already exists for the user, update it to the new role
-			if ur, err := m.db.GetCustomRole(msg.GuildID(), targetMember.User.ID); err == nil {
-				ur.RoleID = selectedRole.ID
-				if err := m.db.UpdateCustomRole(ur); err != nil {
-					m.Logger.Error("Update custom role failed", zap.Error(err), zap.Any("role", ur))
-					_, _ = msg.Reply("Could not set role, please try again")
-					return
-				}
-			} else if err == sql.ErrNoRows {
-				if err := m.db.CreateCustomRole(msg.GuildID(), targetMember.User.ID, selectedRole.ID); err != nil {
-					m.Logger.Error("Create custom role failed", zap.Error(err), zap.String("guildID", msg.GuildID()), zap.String("roleID", selectedRole.ID), zap.String("userID", targetMember.User.ID))
-					_, _ = msg.Reply("Could not set role, please try again")
-					return
-				}
-			} else {
-				m.Logger.Error("Get custom role failed", zap.Error(err))
-				_, _ = msg.Reply("Could not set role, please try again")
+			if err := m.bind(msg.GuildID(), targetMember.User, selectedRole); err != nil {
+				m.roleError(msg, err)
 				return
 			}
 			_, _ = msg.Reply(fmt.Sprintf("Set custom role for **%v** to **%v**", targetMember.User, selectedRole.Name))
@@ -186,17 +172,11 @@ func newRemoveCustomRoleCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			if ur, err := m.db.GetCustomRole(msg.GuildID(), targetUser.ID); err == nil {
-				if err := m.db.DeleteCustomRole(ur.UID); err != nil {
-					m.Logger.Error("Delete custom role failed", zap.Error(err), zap.Any("role", ur))
-					_, _ = msg.Reply("Could not remove custom role, please try again")
-					return
-				}
-				_, _ = msg.Reply(fmt.Sprintf("Removed custom role from %v", targetUser.Mention()))
-			} else if err != sql.ErrNoRows {
-				m.Logger.Error("Delete custom role failed", zap.Error(err), zap.Any("role", ur))
-				_, _ = msg.Reply("Could not remove custom role, please try again")
+			if err := m.unbind(msg.GuildID(), targetUser.ID); err != nil {
+				m.roleError(msg, err)
+				return
 			}
+			_, _ = msg.Reply(fmt.Sprintf("Removed custom role from %v", targetUser.Mention()))
 		},
 	}
 }
@@ -221,132 +201,34 @@ func newMyRoleCommand(m *module) *bot.ModuleCommand {
 }
 
 func (m *module) myroleCommand(msg *discord.DiscordMessage) {
-	if len(msg.Args()) < 1 {
-		return
-	}
-	var (
-		err     error
-		oldRole *discordgo.Role
-		target  *discordgo.Member
-	)
-	g, err := msg.Discord.Guild(msg.Message.GuildID)
-	if err != nil {
-		_, _ = msg.Reply("some error occurred")
-		return
-	}
-
-	switch la := len(msg.Args()); {
-	case la > 2:
-		if msg.Args()[1] != "name" && msg.Args()[1] != "color" {
-			return
-		}
-		if allow, err := msg.BotHasPermissions(discordgo.PermissionManageRoles); err != nil || !allow {
-			_, _ = msg.Reply("I am missing `manage roles` permissions!")
-			return
-		}
-
-		ur, err := m.db.GetCustomRole(msg.GuildID(), msg.AuthorID())
-		if err != nil && err != sql.ErrNoRows {
-			m.Logger.Error("error fetching user role", zap.Error(err))
-			_, _ = msg.Reply("There was an issue, please try again!")
-			return
-		} else if err == sql.ErrNoRows {
-			_, _ = msg.Reply("No custom role set")
-			return
-		}
-
-		for _, role := range g.Roles {
-			if role.ID == ur.RoleID {
-				oldRole = role
-			}
-		}
-		if oldRole == nil {
-			_, _ = msg.Reply("Could not find custom role")
-			return
-		}
-		topBotRole := msg.Discord.HighestRolePosition(msg.GuildID(), msg.Sess.State().User.ID)
-		if oldRole.Position >= topBotRole {
-			_, _ = msg.Reply("I cannot edit this role, it is above me in the role hierarchy!")
-			return
-		}
-
-		if msg.Args()[1] == "name" {
-			newName := strings.Join(msg.RawArgs()[2:], " ")
-			if _, err = msg.Discord.Sess.GuildRoleEdit(g.ID, oldRole.ID, &discordgo.RoleParams{Name: newName}); err != nil {
-				_, _ = msg.Reply("There was an issue, please try again!")
-				m.Logger.Error("Editing custom role name failed", zap.Error(err))
-				return
-			}
-			embed := builders.NewEmbedBuilder().
-				WithColor(oldRole.Color).
-				WithDescription(fmt.Sprintf("Role name changed from %v to %v", oldRole.Name, newName))
-			_, _ = msg.ReplyEmbed(embed.Build())
-
-		} else if msg.Args()[1] == "color" {
-			clrStr := msg.Args()[2]
-			if !strings.HasPrefix(clrStr, "#") {
-				clrStr = "#" + strings.TrimSpace(clrStr)
-			}
-			clr, err := hexcolor.Parse(clrStr)
-			if err != nil {
-				_, _ = msg.ReplyEmbed(&discordgo.MessageEmbed{Description: "Invalid color code", Color: utils.ColorCritical})
-				return
-			}
-
-			clrInt := int(clr.R)<<16 + int(clr.G)<<8 + int(clr.B)
-			if _, err = msg.Discord.Sess.GuildRoleEdit(g.ID, oldRole.ID, &discordgo.RoleParams{Color: &clrInt}); err != nil {
-				_, _ = msg.Reply("There was an issue, please try again!")
-				m.Logger.Error("Editing custom role color failed", zap.Error(err))
-				return
-			}
-			embed := builders.NewEmbedBuilder().
-				WithColor(clrInt).
-				WithDescription(fmt.Sprintf("Color changed from #%06X to #%06X", oldRole.Color, clrInt))
-			_, _ = msg.ReplyEmbed(embed.Build())
-		}
-		return
-	case la == 1:
-		target = msg.Member()
-	case la == 2:
-		if target, err = msg.GetMemberAtArg(1); err != nil {
+	action, value := "view", ""
+	var target *discordgo.User
+	switch len(msg.Args()) {
+	case 1:
+	case 2:
+		member, err := msg.GetMemberAtArg(1)
+		if err != nil {
 			_, _ = msg.Reply("Could not find that user")
 			return
 		}
+		target = member.User
 	default:
-		return
-	}
-	if target == nil {
-		return
-	}
-
-	ur, err := m.db.GetCustomRole(msg.GuildID(), target.User.ID)
-	if err != nil && err != sql.ErrNoRows {
-		_, _ = msg.Reply("there was an error, please try again")
-		m.Logger.Error("Fetching custom role failed", zap.Error(err))
-		return
-	} else if err == sql.ErrNoRows {
-		_, _ = msg.Reply("No custom role set.")
-		return
-	}
-
-	var customRole *discordgo.Role
-	for i := range g.Roles {
-		role := g.Roles[i]
-		if role.ID == ur.RoleID {
-			customRole = role
+		action = msg.Args()[1]
+		if action != "name" && action != "color" {
+			return
 		}
+		if ok, err := msg.BotHasPermissions(discordgo.PermissionManageRoles); err != nil || !ok {
+			_, _ = msg.Reply("I need Manage Roles permission.")
+			return
+		}
+		value = strings.Join(msg.RawArgs()[2:], " ")
 	}
-	if customRole == nil {
-		_, _ = msg.Reply("The custom role is broken, wait for someone to fix it or try setting a new custom role")
+	embed, err := m.myRole(msg.GuildID(), msg.Author(), target, action, value)
+	if err != nil {
+		m.roleError(msg, err)
 		return
 	}
-
-	embed := builders.NewEmbedBuilder().
-		WithTitle(fmt.Sprintf("Custom role for %v", target.User.String())).
-		WithColor(customRole.Color).
-		AddField("Name", customRole.Name, true).
-		AddField("Color", fmt.Sprintf("#%06X", customRole.Color), true)
-	_, _ = msg.ReplyEmbed(embed.Build())
+	_, _ = msg.ReplyEmbed(iutils.PrefixNotice(embed, "myrole "+action))
 }
 
 func newListCustomRolesCommand(m *module) *bot.ModuleCommand {
@@ -365,56 +247,12 @@ func newListCustomRolesCommand(m *module) *bot.ModuleCommand {
 		AllowDMs:         false,
 		Enabled:          true,
 		Execute: func(msg *discord.DiscordMessage) {
-			roles, err := m.db.GetCustomRolesByGuild(msg.GuildID())
+			report, err := m.roleReport(msg.GuildID())
 			if err != nil {
-				_, _ = msg.Reply("There was an issue, please try again!")
+				m.roleError(msg, err)
 				return
 			}
-
-			g, err := msg.Discord.Guild(msg.Message.GuildID)
-			if err != nil {
-				_, _ = msg.Reply("some error occurred, please try again")
-				return
-			}
-
-			var builder strings.Builder
-			builder.WriteString(fmt.Sprintf("Custom roles in %v | Amount: %v\n\n", g.Name, len(roles)))
-
-			w := tabwriter.NewWriter(&builder, 0, 0, 1, ' ', tabwriter.Debug)
-			fmt.Fprintln(w, "Role Name\tRole ID\tUser\tUser ID\tStatus")
-
-			usedRoles := make(map[string]bool)   // tracks roles with at least one active user
-			orphanRoles := make(map[string]bool) // tracks roles with only users not in the guild
-
-			for _, ur := range roles {
-				role, err := msg.Discord.Role(g.ID, ur.RoleID)
-				if err != nil {
-					continue
-				}
-
-				mem, err := msg.Discord.Member(g.ID, ur.UserID)
-				if err != nil {
-					fmt.Fprintf(w, "%v\t%v\t%v\t%v\tUser no longer in guild\n", role.Name, role.ID, "N/A", ur.UserID)
-					orphanRoles[role.ID] = true
-				} else {
-					fmt.Fprintf(w, "%v\t%v\t%v\t%v\tIn guild\n", role.Name, role.ID, mem.User.String(), mem.User.ID)
-					usedRoles[role.ID] = true
-					orphanRoles[role.ID] = false
-				}
-			}
-			w.Flush()
-
-			builder.WriteString("\nRoles without users:\n")
-			for _, role := range g.Roles {
-				if !usedRoles[role.ID] && orphanRoles[role.ID] {
-					builder.WriteString(fmt.Sprintf("%v (%v)\n", role.Name, role.ID))
-				}
-			}
-
-			reply := builders.NewMessageSendBuilder().
-				AddTextFile("roles.txt", builder.String()).
-				Build()
-			_, _ = msg.ReplyComplex(reply)
+			_, _ = msg.ReplyComplex(builders.NewMessageSendBuilder().AddTextFile("roles.txt", report).Build())
 		},
 	}
 }

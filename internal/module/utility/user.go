@@ -40,11 +40,7 @@ func newAvatarCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			embed := builders.NewEmbedBuilder().
-				WithTitle(targetUser.String()).
-				WithImageUrl(targetUser.AvatarURL("1024")).
-				WithColor(msg.Discord.HighestColor(msg.Message.GuildID, targetUser.ID))
-			_, _ = msg.ReplyEmbed(embed.Build())
+			replyProfile(msg, "avatar", targetUser, nil)
 		},
 	}
 }
@@ -86,16 +82,7 @@ func newBannerCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			if targetUser.Banner == "" {
-				_, _ = msg.Reply(fmt.Sprintf("**%v** doesn't have a banner!", targetUser.String()))
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle(targetUser.String()).
-				WithImageUrl(targetUser.BannerURL("1024")).
-				WithColor(msg.Discord.HighestColor(msg.Message.GuildID, targetUser.ID))
-			_, _ = msg.ReplyEmbed(embed.Build())
+			replyProfile(msg, "banner", targetUser, nil)
 		},
 	}
 }
@@ -134,16 +121,7 @@ func newMemberAvatarCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			if targetMember.Avatar == "" {
-				_, _ = msg.Reply(fmt.Sprintf("**%v** doesn't have a server avatar!", targetMember.User.String()))
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle(targetMember.User.String()).
-				WithImageUrl(targetMember.AvatarURL("1024")).
-				WithColor(msg.Discord.HighestColor(msg.Message.GuildID, targetMember.User.ID))
-			_, _ = msg.ReplyEmbed(embed.Build())
+			replyProfile(msg, "avatar", targetMember.User, targetMember)
 		},
 	}
 }
@@ -182,16 +160,7 @@ func newMemberBannerCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			if targetMember.Banner == "" {
-				_, _ = msg.Reply(fmt.Sprintf("**%v** doesn't have a server banner!", targetMember.User.String()))
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle(targetMember.User.String()).
-				WithImageUrl(targetMember.BannerURL("1024")).
-				WithColor(msg.Discord.HighestColor(msg.Message.GuildID, targetMember.User.ID))
-			_, _ = msg.ReplyEmbed(embed.Build())
+			replyProfile(msg, "banner", targetMember.User, targetMember)
 		},
 	}
 }

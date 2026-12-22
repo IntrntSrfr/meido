@@ -325,26 +325,5 @@ func (m *DiscordMessage) GetMemberOrUserAtArg(index int) (*discordgo.User, error
 // TargetRoleIsLowest compares the bot user, author, and a target member, and returns whether the
 // targetMember is below both the bot and author in the role hierarchy
 func (m *DiscordMessage) TargetRoleIsLowest(targetMember *discordgo.Member) bool {
-	gid := m.GuildID()
-	if targetMember == nil || targetMember.User == nil || m.Sess.State().User == nil || m.Member() == nil {
-		return false
-	}
-	guild, err := m.Discord.Guild(gid)
-	if err != nil || guild.OwnerID == targetMember.User.ID {
-		return false
-	}
-	target, err := m.Discord.MemberHighestRolePosition(gid, targetMember)
-	if err != nil {
-		return false
-	}
-	author, err := m.Discord.MemberHighestRolePosition(gid, m.Member())
-	if err != nil || author <= target {
-		return false
-	}
-	bot, err := m.Discord.Member(gid, m.Sess.State().User.ID)
-	if err != nil {
-		return false
-	}
-	position, err := m.Discord.MemberHighestRolePosition(gid, bot)
-	return err == nil && position > target
+	return m.Discord.TargetRoleIsLowest(m.GuildID(), m.Member(), targetMember)
 }

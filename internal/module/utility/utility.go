@@ -39,6 +39,8 @@ func New(b *bot.Bot, db database.DB, logger mio.Logger) bot.Module {
 
 func (m *module) Hook() error {
 	if err := m.RegisterApplicationCommands(
+		profileSlash(m, "avatar"),
+		profileSlash(m, "banner"),
 		newColorSlash(m),
 		newUserInfoUserCommand(m),
 		newHelpSlash(m),
@@ -355,6 +357,11 @@ func newHelpSlash(m *module) *bot.ModuleApplicationCommand {
 		if err != nil {
 			return err
 		}
+		input = strings.TrimPrefix(strings.TrimSpace(input), "/")
+		input, _, _ = strings.Cut(input, " ")
+		if cmd, err := m.Bot.FindApplicationCommand(input); err == nil {
+			return d.RespondEmbed(getApplicationCommandEmbed(cmd, d.Sess.State().User.AvatarURL("256")))
+		}
 		cmd, err := m.Bot.FindCommand(input)
 		if err != nil {
 			return bot.UserError("Command not found")
@@ -384,7 +391,7 @@ func createHelpMenu(m *module, sess discord.DiscordSession, userID string) *disc
 		Embeds: []*discordgo.MessageEmbed{
 			builders.NewEmbedBuilder().
 				WithTitle("Meido Help").
-				WithDescription(fmt.Sprintf("Select a module to see its commands.\n\nModules: %v", strings.Join(modNames, ", "))).
+				WithDescription(fmt.Sprintf("Try slash commands first. Prefix commands are being phased out.\nSelect a module to see its commands.\n\nModules: %v", strings.Join(modNames, ", "))).
 				WithThumbnail(sess.State().User.AvatarURL("256")).
 				WithOkColor().
 				Build(),
@@ -405,20 +412,23 @@ func createHelpModuleMenu(m bot.Module, sess discord.DiscordSession, userID stri
 		cmdNames = []string{}
 	)
 
-	for _, cmd := range m.Commands() {
-		options = append(options, discordgo.SelectMenuOption{
-			Label: cmd.Name,
-			Value: cmd.Name,
-		})
-		cmdNames = append(cmdNames, fmt.Sprintf("`%v`", cmd.Name))
-	}
-
+	migrated := make(map[string]bool)
 	for _, cmd := range m.ApplicationCommands() {
-		options = append(options, discordgo.SelectMenuOption{
-			Label: "/" + cmd.Name,
-			Value: "/" + cmd.Name,
-		})
-		cmdNames = append(cmdNames, fmt.Sprintf("`/%v`", cmd.Name))
+		label := "/" + cmd.Name
+		if cmd.Type == discordgo.ChatApplicationCommand {
+			migrated[cmd.Name] = true
+		} else {
+			label = "Apps → " + cmd.Name
+		}
+		options = append(options, discordgo.SelectMenuOption{Label: label, Value: "/" + cmd.Name})
+		cmdNames = append(cmdNames, "`"+label+"`")
+	}
+	for _, cmd := range m.Commands() {
+		if migrated[cmd.Name] {
+			continue
+		}
+		options = append(options, discordgo.SelectMenuOption{Label: cmd.Name, Value: cmd.Name})
+		cmdNames = append(cmdNames, "`"+cmd.Name+"`")
 	}
 
 	return &discordgo.InteractionResponseData{
@@ -570,20 +580,37 @@ func getCommandEmbed(cmd *bot.ModuleCommand, avatarUrl string) *discordgo.Messag
 
 func getApplicationCommandEmbed(cmd *bot.ModuleApplicationCommand, avatarUrl string) *discordgo.MessageEmbed {
 	text := strings.Builder{}
-	text.WriteString(fmt.Sprintf("%v\n", cmd.Description))
+	title := "/" + cmd.Name
+	if cmd.Type == discordgo.UserApplicationCommand {
+		title = "Apps → " + cmd.Name
+		text.WriteString("Open a user's context menu and select Apps → " + cmd.Name + ".")
+	} else {
+		text.WriteString(cmd.Description)
+	}
 	if cmd.Cooldown > 0 {
 		text.WriteString(fmt.Sprintf("\n**Cooldown**: %v", cmd.Cooldown))
 	}
 	if cmd.DefaultMemberPermissions != nil {
 		text.WriteString(fmt.Sprintf("\n**Required permissions**: %v", discord.PermMap[*cmd.DefaultMemberPermissions]))
 	}
-	if !cmd.Mod.AllowDMs() {
+	if cmd.GuildOnly || !cmd.Mod.AllowDMs() {
 		text.WriteString(fmt.Sprintf("\n%v", "Cannot be used in DMs"))
 	}
 
 	if len(cmd.Options) > 0 {
 		text.WriteString("\n**Options**: ")
 		for _, opt := range cmd.Options {
+			if opt.Type == discordgo.ApplicationCommandOptionSubCommand {
+				usage := "/" + cmd.Name + " " + opt.Name
+				for _, child := range opt.Options {
+					usage += " " + child.Name
+					if child.Required {
+						usage += "*"
+					}
+				}
+				fmt.Fprintf(&text, "\n- `%s` — %s", usage, opt.Description)
+				continue
+			}
 			optName := opt.Name
 			if opt.Required {
 				optName = "*" + optName
@@ -593,7 +620,7 @@ func getApplicationCommandEmbed(cmd *bot.ModuleApplicationCommand, avatarUrl str
 	}
 
 	embed := builders.NewEmbedBuilder().
-		WithTitle(fmt.Sprintf("Command - %v", cmd.Name)).
+		WithTitle(title).
 		WithDescription(text.String()).
 		WithOkColor().
 		WithThumbnail(avatarUrl).
@@ -624,7 +651,7 @@ func newHelpCommand(m *module) *bot.ModuleCommand {
 func (m *module) helpCommand(msg *discord.DiscordMessage) {
 	embed := builders.NewEmbedBuilder().
 		WithOkColor().
-		WithFooter("Use m?help [module] to see module commands.\nUse m?help [command] to see command info.\nArguments in [square brackets] are required, while arguments in <angle brackets> are optional.", "").
+		WithFooter("Prefix commands are being phased out. Use /help instead.\nUse m?help [module] to see module commands.\nUse m?help [command] to see command info.\nArguments in [square brackets] are required, while arguments in <angle brackets> are optional.", "").
 		WithThumbnail(msg.Sess.State().User.AvatarURL("256"))
 
 	if len(msg.Args()) == 1 {

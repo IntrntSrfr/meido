@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/intrntsrfr/meido/internal/module/customrole"
 	"github.com/intrntsrfr/meido/internal/module/fun"
+	"github.com/intrntsrfr/meido/internal/module/moderation"
 	"github.com/intrntsrfr/meido/internal/module/search"
 	testingmodule "github.com/intrntsrfr/meido/internal/module/testing"
 	"github.com/intrntsrfr/meido/internal/module/utility"
@@ -25,10 +27,10 @@ func migratedBot(t *testing.T) (*bot.Bot, *mocks.DiscordSessionMock) {
 	session := mocks.NewDiscordSession("", 1)
 	session.State().User = &discordgo.User{ID: "bot"}
 	b := bot.NewBotBuilder(cfg).WithLogger(logger).WithDiscord(discord.NewTestDiscord(cfg, session, logger)).Build()
-	for _, mod := range []bot.Module{fun.New(b, logger), testingmodule.New(b, logger), utility.New(b, nil, logger), search.New(b, logger)} {
+	for _, mod := range []bot.Module{fun.New(b, logger), testingmodule.New(b, logger), utility.New(b, nil, logger), search.New(b, logger), moderation.New(b, nil, logger), customrole.New(b, nil, logger)} {
 		b.RegisterModule(mod)
 	}
-	require.Len(t, b.Modules, 4)
+	require.Len(t, b.Modules, 6)
 	require.NoError(t, b.ValidateInteractions())
 	return b, session
 }
@@ -46,7 +48,7 @@ func TestMigratedInteractionRegistrationAndPing(t *testing.T) {
 		commands += len(mod.ApplicationCommands())
 		components += len(mod.MessageComponents())
 	}
-	require.Equal(t, 7, commands)
+	require.Equal(t, 16, commands)
 	require.Equal(t, 5, components)
 	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "ping", CommandType: discordgo.ChatApplicationCommand}}, 2)
 	require.Equal(t, "Pong", calls[0].Response.Data.Content)
@@ -96,4 +98,66 @@ func TestUserInfoContextMenuInDM(t *testing.T) {
 	b, s := migratedBot(t)
 	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "info", CommandType: discordgo.UserApplicationCommand, TargetID: "123", Resolved: &discordgo.ApplicationCommandInteractionDataResolved{Users: map[string]*discordgo.User{"123": {ID: "123", Username: "target"}}}}}, 1)
 	require.NotEmpty(t, calls[0].Response.Data.Embeds)
+}
+
+func TestPhaseTwoCommandsCoexist(t *testing.T) {
+	b, _ := migratedBot(t)
+	for _, name := range []string{"avatar", "memberavatar", "banner", "memberbanner", "youtube", "image", "myrole", "setcustomrole", "removecustomrole", "listcustomroles", "ban", "unban", "hackban"} {
+		_, err := b.FindCommand(name)
+		require.NoError(t, err, name)
+	}
+	for name, opts := range map[string][]string{
+		"avatar": {"user", "server", "id"}, "banner": {"user", "server", "id"}, "youtube": {"query"}, "image": {"query"},
+		"myrole": {"view", "name", "color"}, "customrole": {"set", "remove", "list"},
+		"ban": {"user", "days", "reason"}, "unban": {"id"}, "hackban": {"ids"},
+	} {
+		cmd, err := b.FindApplicationCommand(name)
+		require.NoError(t, err)
+		var got []string
+		for _, opt := range cmd.Options {
+			got = append(got, opt.Name)
+		}
+		require.Equal(t, opts, got, name)
+	}
+}
+
+func TestPhaseTwoPermissions(t *testing.T) {
+	b, s := migratedBot(t)
+	for _, name := range []string{"ban", "unban", "hackban", "customrole"} {
+		cmd, err := b.FindApplicationCommand(name)
+		require.NoError(t, err)
+		require.True(t, cmd.GuildOnly)
+		require.Equal(t, cmd.UserPermissions, *cmd.DefaultMemberPermissions)
+		if name != "customrole" {
+			require.EqualValues(t, discordgo.PermissionBanMembers, cmd.BotPermissions)
+		}
+		calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, GuildID: "g", Member: &discordgo.Member{User: &discordgo.User{ID: "caller"}}, Data: discordgo.ApplicationCommandInteractionData{Name: name, CommandType: discordgo.ChatApplicationCommand}}, 1)
+		require.Equal(t, discordgo.MessageFlagsEphemeral, calls[0].Response.Data.Flags)
+		require.Contains(t, calls[0].Response.Data.Content, "permission")
+	}
+}
+
+func TestPhaseTwoServerProfiles(t *testing.T) {
+	b, s := migratedBot(t)
+	for _, name := range []string{"avatar", "banner"} {
+		data := discordgo.ApplicationCommandInteractionData{Name: name, CommandType: discordgo.ChatApplicationCommand,
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+				{Name: "user", Type: discordgo.ApplicationCommandOptionUser, Value: "123"},
+				{Name: "server", Type: discordgo.ApplicationCommandOptionBoolean, Value: true},
+			}, Resolved: &discordgo.ApplicationCommandInteractionDataResolved{
+				Users:   map[string]*discordgo.User{"123": {ID: "123", Username: "target"}},
+				Members: map[string]*discordgo.Member{"123": {Avatar: "avatarhash", Banner: "bannerhash"}},
+			}}
+		calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, GuildID: "guild", Member: &discordgo.Member{User: &discordgo.User{ID: "owner"}}, Data: data}, 2)
+		embed := (*calls[1].Edit.Embeds)[0]
+		require.Contains(t, embed.Image.URL, "guilds/guild/users/123/"+name+"s/"+name+"hash")
+		require.Nil(t, embed.Footer)
+	}
+}
+
+func TestHelpPrefersSlashCommand(t *testing.T) {
+	b, s := migratedBot(t)
+	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "help", CommandType: discordgo.ChatApplicationCommand,
+		Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "command", Type: discordgo.ApplicationCommandOptionString, Value: "myrole"}}}}, 1)
+	require.Contains(t, calls[0].Response.Data.Embeds[0].Description, "/myrole color hex")
 }

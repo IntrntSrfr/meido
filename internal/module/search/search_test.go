@@ -7,6 +7,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/intrntsrfr/meido/internal/module/search/service"
+	iutils "github.com/intrntsrfr/meido/internal/utils"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
@@ -21,7 +22,7 @@ func imageFixture() (*module, *service.ImageSearch, *mocks.DiscordSessionMock) {
 	session := mocks.NewDiscordSession("", 1)
 	b := bot.NewBotBuilder(cfg).WithLogger(mio.NewDiscardLogger()).WithDiscord(discord.NewTestDiscord(cfg, session, mio.NewDiscardLogger())).Build()
 	m := New(b, mio.NewDiscardLogger()).(*module)
-	search := service.NewImageSearch(&discordgo.Message{ID: "request", Author: &discordgo.User{ID: "owner"}}, &discordgo.Message{ID: "results"}, []string{"one", "two"}, "image_search:next:token", "image_search:prev:token", "image_search:stop:token")
+	search := service.NewImageSearch("owner", "results", nil, []string{"one", "two"}, "image_search:next:token", "image_search:prev:token", "image_search:stop:token")
 	m.imageCache.Set(search)
 	return m, search, session
 }
@@ -91,4 +92,55 @@ func TestImageClickCancellation(t *testing.T) {
 	cancel()
 	require.ErrorIs(t, <-result, context.Canceled)
 	m.imageCache.Delete("results")
+}
+
+type stubSearch struct{ *service.Service }
+
+func (stubSearch) SearchGoogleImages(query string) ([]string, error) {
+	return []string{"one", "two"}, nil
+}
+func (stubSearch) SearchYoutube(query string) ([]string, error) { return []string{"video"}, nil }
+
+func TestSearchSlash(t *testing.T) {
+	for _, name := range []string{"youtube", "image"} {
+		t.Run(name, func(t *testing.T) {
+			m, _, s := imageFixture()
+			m.search = stubSearch{}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			it := &discord.DiscordApplicationCommand{DiscordInteraction: &discord.DiscordInteraction{Sess: s, Interaction: &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}}}, Data: discordgo.ApplicationCommandInteractionData{
+				Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "query", Type: discordgo.ApplicationCommandOptionString, Value: "cats"}}}}
+			it.WithContext(ctx)
+			cmd := searchSlash(m, name)
+			if name == "youtube" {
+				require.NoError(t, cmd.Handle(it))
+				require.Equal(t, "https://youtube.com/watch?v=video", *s.InteractionCalls()[1].Edit.Content)
+				return
+			}
+			finished := make(chan error, 1)
+			go func() { finished <- cmd.Handle(it) }()
+			require.Eventually(t, func() bool { _, ok := m.imageCache.Get("response"); return ok }, time.Second, time.Millisecond)
+			search, _ := m.imageCache.Get("response")
+			require.Equal(t, "owner", search.AuthorID())
+			require.Equal(t, "Image [ 1 / 2 ]", (*s.InteractionCalls()[1].Edit.Embeds)[0].Footer.Text)
+			click := imageInteraction(s, "owner", search.NextID)
+			click.Interaction.Message.ID = "response"
+			require.NoError(t, newImageComponentHandler(m).Handle(click))
+			require.Eventually(t, func() bool { return len(s.InteractionCalls()) == 4 }, time.Second, time.Millisecond)
+			require.Equal(t, "two", (*s.InteractionCalls()[3].Edit.Embeds)[0].Image.URL)
+			cancel()
+			require.NoError(t, <-finished)
+			_, ok := m.imageCache.Get("response")
+			require.False(t, ok)
+		})
+	}
+}
+
+func TestPrefixNoticePersistsThroughPagination(t *testing.T) {
+	embed := iutils.PrefixNotice(&discordgo.MessageEmbed{Footer: &discordgo.MessageEmbedFooter{Text: "Image [ 1 / 2 ]"}, Image: &discordgo.MessageEmbedImage{URL: "one"}}, "image")
+	search := service.NewImageSearch("owner", "response", embed, []string{"one", "two"}, "next", "prev", "stop")
+	page := search.UpdateEmbed(1)
+	require.Contains(t, page.Footer.Text, "Image [ 2 / 2 ]\n")
+	require.Contains(t, page.Footer.Text, "/image")
+	require.Equal(t, "one", embed.Image.URL)
 }

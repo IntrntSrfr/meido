@@ -1,7 +1,6 @@
 package moderation
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -34,6 +33,12 @@ func (m *module) Hook() error {
 	m.Bot.Discord.AddEventHandlerOnce(checkWarnInterval(m))
 	m.Bot.Discord.AddEventHandler(addAutoRoleOnJoin(m))
 
+	if err := m.RegisterApplicationCommands(
+		banSlash(m),
+		unbanSlash(m),
+		hackbanSlash(m)); err != nil {
+		return err
+	}
 	err := m.RegisterPassives(newCheckFilterPassive(m))
 	if err != nil {
 		return err
@@ -156,63 +161,12 @@ func (m *module) banCommand(msg *discord.DiscordMessage) {
 		}
 	}
 
-	targetMember, err := msg.Discord.FetchMember(msg.GuildID(), targetUser.ID)
+	embed, err := m.ban(msg.Discord, msg.GuildID(), msg.Author(), msg.Member(), targetUser, reason, pruneDays)
 	if err != nil {
-		// A ban by ID is also valid for a confirmed non-member.
-		var restErr *discordgo.RESTError
-		if !errors.As(err, &restErr) || restErr.Message == nil || restErr.Message.Code != discordgo.ErrCodeUnknownMember {
-			_, _ = msg.Reply("I couldn't verify that user's membership.")
-			return
-		}
-	} else if !msg.TargetRoleIsLowest(targetMember) {
-		_, _ = msg.Reply("no (you can only ban users who are below you and me in the role hierarchy)")
+		_, _ = msg.Reply(err.Error())
 		return
 	}
-
-	if targetMember != nil {
-		userChannel, userChErr := msg.Discord.Sess.UserChannelCreate(targetUser.ID)
-		if userChErr == nil {
-			g, err := msg.Discord.Guild(msg.Message.GuildID)
-			if err != nil {
-				return
-			}
-
-			if reason == "" {
-				_, _ = msg.Sess.ChannelMessageSend(userChannel.ID, fmt.Sprintf("You have been banned from %v", g.Name))
-			} else {
-				_, _ = msg.Sess.ChannelMessageSend(userChannel.ID, fmt.Sprintf("You have been banned from %v for the following reason:\n%v", g.Name, reason))
-			}
-		}
-	}
-
-	err = msg.Discord.Sess.GuildBanCreateWithReason(msg.Message.GuildID, targetUser.ID, fmt.Sprintf("%v - %v", msg.Message.Author.String(), reason), pruneDays)
-	if err != nil {
-		_, _ = msg.Reply("I could not ban that user!")
-		return
-	}
-
-	warns, err := m.db.GetMemberWarns(msg.GuildID(), targetUser.ID)
-	if err != nil {
-		_, _ = msg.Reply("There was an issue, please try again!")
-		return
-	}
-
-	t := time.Now()
-	for _, warn := range warns {
-		warn.IsValid = false
-		warn.ClearedByID = &msg.Sess.State().User.ID
-		warn.ClearedAt = &t
-		if err := m.db.UpdateMemberWarn(warn); err != nil {
-			m.Logger.Error("Updating warn failed", zap.Error(err), zap.Int("warnID", warn.UID))
-		}
-	}
-
-	embed := builders.NewEmbedBuilder().
-		WithTitle("User banned").
-		WithOkColor().
-		AddField("Username", targetUser.Mention(), true).
-		AddField("ID", targetUser.ID, true)
-	_, _ = msg.ReplyEmbed(embed.Build())
+	_, _ = msg.ReplyEmbed(embed)
 }
 
 func newUnbanCommand(m *module) *bot.ModuleCommand {
@@ -239,25 +193,12 @@ func (m *module) unbanCommand(msg *discord.DiscordMessage) {
 		return
 	}
 
-	_, err := strconv.Atoi(msg.Args()[1])
+	embed, err := unban(msg.Discord, msg.GuildID(), msg.Args()[1])
 	if err != nil {
+		_, _ = msg.Reply(err.Error())
 		return
 	}
-
-	err = msg.Discord.Sess.GuildBanDelete(msg.Message.GuildID, msg.Args()[1])
-	if err != nil {
-		return
-	}
-
-	targetUser, err := msg.GetUserAtArg(1)
-	if err != nil {
-		return
-	}
-
-	embed := builders.NewEmbedBuilder().
-		WithDescription(fmt.Sprintf("**Unbanned** %v - %v#%v (%v)", targetUser.Mention(), targetUser.Username, targetUser.Discriminator, targetUser.ID)).
-		WithOkColor()
-	_, _ = msg.ReplyEmbed(embed.Build())
+	_, _ = msg.ReplyEmbed(embed)
 }
 
 func newHackbanCommand(m *module) *bot.ModuleCommand {
@@ -280,19 +221,7 @@ func newHackbanCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			badBans, badIDs := 0, 0
-			for _, arg := range msg.Args()[1:] {
-				if !utils.IsNumber(arg) {
-					badIDs++
-					continue
-				}
-				err := msg.Discord.Sess.GuildBanCreateWithReason(msg.Message.GuildID, arg, fmt.Sprintf("[%v] - Hackban", msg.Message.Author), 7)
-				if err != nil {
-					badBans++
-					continue
-				}
-			}
-			_, _ = msg.Reply(fmt.Sprintf("Banned %v out of %v users provided.", len(msg.Args())-1-badBans-badIDs, len(msg.Args())-1-badIDs))
+			_, _ = msg.Reply(massBan(msg.Discord, msg.GuildID(), msg.Author(), msg.Member(), msg.Args()[1:]))
 		},
 	}
 }

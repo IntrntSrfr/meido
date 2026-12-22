@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/bwmarrin/discordgo"
@@ -208,53 +209,23 @@ func (c *ImageSearchCache) Delete(id string) {
 }
 
 type ImageSearch struct {
-	sync.Mutex
-	AuthorMsg  *discordgo.Message
-	BotMsg     *discordgo.Message
-	ImageLinks []string
-	ImageIndex int
-	NextID     string
-	PrevID     string
-	StopID     string
-	UpdateCh   chan string
-	done       chan struct{}
+	ownerID, messageID     string
+	ImageLinks             []string
+	ImageIndex             int
+	NextID, PrevID, StopID string
+	UpdateCh               chan string
+	done                   chan struct{}
+	initial                *discordgo.MessageEmbed
 }
 
-func NewImageSearch(a, b *discordgo.Message, links []string, nID, pID, sID string) *ImageSearch {
-	return &ImageSearch{
-		AuthorMsg:  a,
-		BotMsg:     b,
-		ImageLinks: links,
-		ImageIndex: 0,
-		NextID:     nID,
-		PrevID:     pID,
-		StopID:     sID,
-		UpdateCh:   make(chan string),
-		done:       make(chan struct{}),
-	}
+func NewImageSearch(ownerID, messageID string, embed *discordgo.MessageEmbed, links []string, next, prev, stop string) *ImageSearch {
+	return &ImageSearch{ownerID: ownerID, messageID: messageID, initial: embed, ImageLinks: links,
+		NextID: next, PrevID: prev, StopID: stop, UpdateCh: make(chan string), done: make(chan struct{})}
 }
 
-// Done is closed when the search is removed from its cache. UpdateCh stays open.
 func (i *ImageSearch) Done() <-chan struct{} { return i.done }
-
-func (i *ImageSearch) AuthorID() string {
-	if i.AuthorMsg == nil || i.AuthorMsg.Author == nil {
-		return ""
-	}
-	return i.AuthorMsg.Author.ID
-}
-func (i *ImageSearch) AuthorMsgID() string {
-	if i.AuthorMsg == nil {
-		return ""
-	}
-	return i.AuthorMsg.ID
-}
-func (i *ImageSearch) BotMsgID() string {
-	if i.BotMsg == nil {
-		return ""
-	}
-	return i.BotMsg.ID
-}
+func (i *ImageSearch) AuthorID() string      { return i.ownerID }
+func (i *ImageSearch) BotMsgID() string      { return i.messageID }
 
 func (i *ImageSearch) UpdateEmbed(delta int) *discordgo.MessageEmbed {
 	newIndex := i.ImageIndex + delta
@@ -263,9 +234,15 @@ func (i *ImageSearch) UpdateEmbed(delta int) *discordgo.MessageEmbed {
 	} else if newIndex < 0 {
 		newIndex = len(i.ImageLinks) - 1
 	}
-	emb := i.BotMsg.Embeds[0]
+	emb := *i.initial
+	image, footer := *emb.Image, *emb.Footer
+	emb.Image, emb.Footer = &image, &footer
+	_, extra, hasExtra := strings.Cut(emb.Footer.Text, "\n")
 	emb.Image.URL = i.ImageLinks[newIndex]
 	emb.Footer.Text = fmt.Sprintf("Image [ %v / %v ]", newIndex+1, len(i.ImageLinks))
+	if hasExtra {
+		emb.Footer.Text += "\n" + extra
+	}
 	i.ImageIndex = newIndex
-	return emb
+	return &emb
 }

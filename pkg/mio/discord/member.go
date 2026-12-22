@@ -140,3 +140,28 @@ func (d *Discord) HighestColor(gid, uid string) int {
 	color, _ := d.MemberHighestColor(gid, member)
 	return color
 }
+
+// TargetRoleIsLowest verifies that the target ranks below both the actor and the bot.
+func (d *Discord) TargetRoleIsLowest(gid string, actor, targetMember *discordgo.Member) bool {
+	if targetMember == nil || targetMember.User == nil || d.BotUser() == nil || actor == nil {
+		return false
+	}
+	guild, err := d.Guild(gid)
+	if err != nil || guild.OwnerID == targetMember.User.ID {
+		return false
+	}
+	target, err := d.MemberHighestRolePosition(gid, targetMember)
+	if err != nil {
+		return false
+	}
+	author, err := d.MemberHighestRolePosition(gid, actor)
+	if err != nil || author <= target {
+		return false
+	}
+	bot, err := d.Member(gid, d.BotUser().ID)
+	if err != nil {
+		return false
+	}
+	position, err := d.MemberHighestRolePosition(gid, bot)
+	return err == nil && position > target
+}

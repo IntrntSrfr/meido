@@ -55,3 +55,46 @@ func TestBanRequiresVerifiedMembership(t *testing.T) {
 		})
 	}
 }
+
+type massBanSession struct {
+	*banSession
+	banned []string
+	reason string
+	days   int
+}
+
+func (s *massBanSession) GuildBanCreateWithReason(gid, uid, reason string, days int, _ ...discordgo.RequestOption) error {
+	s.banned = append(s.banned, uid)
+	s.reason, s.days = reason, days
+	if uid == "456" {
+		return errors.New("missing access")
+	}
+	return nil
+}
+
+func TestHackbanIDs(t *testing.T) {
+	s := &massBanSession{banSession: &banSession{DiscordSessionMock: mocks.NewDiscordSession("", 1), lookupErr: &discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: discordgo.ErrCodeUnknownMember}}}}
+	s.State().User = &discordgo.User{ID: "1"}
+	d := discord.NewTestDiscord(nil, s, nil)
+	actor := &discordgo.Member{User: &discordgo.User{ID: "2", Username: "mod"}}
+	cmd := hackbanSlash(new(module))
+	it := &discord.DiscordApplicationCommand{
+		DiscordInteraction: &discord.DiscordInteraction{Discord: d, Sess: s, Interaction: &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, GuildID: "g", Member: actor}},
+		Data:               discordgo.ApplicationCommandInteractionData{Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "ids", Type: discordgo.ApplicationCommandOptionString, Value: "123 456 123\ninvalid 1 2"}}},
+	}
+	require.NoError(t, cmd.Handle(it))
+	require.Equal(t, []string{"123", "456"}, s.banned)
+	require.Equal(t, 7, s.days)
+	require.Contains(t, s.reason, "mod")
+	require.Contains(t, s.reason, "Mass ban")
+	require.Equal(t, "Banned: 1. Failed: 3. Invalid IDs: 1.", *s.InteractionCalls()[1].Edit.Content)
+}
+
+func TestMassBanRejectsUnverifiedMember(t *testing.T) {
+	s := &massBanSession{banSession: &banSession{DiscordSessionMock: mocks.NewDiscordSession("", 1), lookupErr: errors.New("network failure")}}
+	s.State().User = &discordgo.User{ID: "1"}
+	d := discord.NewTestDiscord(nil, s, nil)
+	author := &discordgo.User{ID: "2"}
+	massBan(d, "g", author, &discordgo.Member{User: author}, []string{"123"})
+	require.Empty(t, s.banned)
+}

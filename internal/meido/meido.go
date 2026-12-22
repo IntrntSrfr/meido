@@ -116,7 +116,7 @@ func statusLoop(m *Meido) func(s *discordgo.Session, r *discordgo.Ready) {
 					name = fmt.Sprintf("%v servers", srvCount)
 					statusType = discordgo.ActivityTypeWatching
 				case 1:
-					name = "for /help | m?help"
+					name = "for /help · Try slash commands"
 					statusType = discordgo.ActivityTypeWatching
 				case 2:
 					name = "around with fish"

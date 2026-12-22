@@ -17,7 +17,11 @@ import (
 
 type module struct {
 	*bot.ModuleBase
-	search     *service.Service
+	search interface {
+		GetWeatherData(string) (*service.WeatherResponse, error)
+		SearchGoogleImages(string) ([]string, error)
+		SearchYoutube(string) ([]string, error)
+	}
 	imageCache *service.ImageSearchCache
 }
 
@@ -35,6 +39,9 @@ func New(b *bot.Bot, logger mio.Logger) bot.Module {
 }
 
 func (m *module) Hook() error {
+	if err := m.RegisterApplicationCommands(searchSlash(m, "youtube"), searchSlash(m, "image")); err != nil {
+		return err
+	}
 	if err := m.RegisterMessageComponents(newImageComponentHandler(m)); err != nil {
 		return err
 	}
@@ -122,18 +129,12 @@ func newYouTubeCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 
-			ids, err := m.search.SearchYoutube(query)
+			url, err := m.youtube(query)
 			if err != nil {
-				_, _ = msg.Reply("There was an issue, please try again!")
+				_, _ = msg.Reply(err.Error())
 				return
 			}
-
-			if len(ids) < 1 {
-				_, _ = msg.Reply("I got no results for that :(")
-				return
-			}
-
-			_, _ = msg.Reply("https://youtube.com/watch?v=" + ids[0])
+			_, _ = msg.Reply(url)
 		},
 	}
 }
@@ -158,80 +159,7 @@ func newImageCommand(m *module) *bot.ModuleCommand {
 				return
 			}
 			query := strings.Join(msg.Args()[1:], " ")
-			links, err := m.search.SearchGoogleImages(query)
-			if err != nil {
-				_, _ = msg.Reply("There was an issue, please try again!")
-				return
-			}
-			if len(links) < 1 {
-				_, _ = msg.Reply("I found 0 results for that :(")
-				return
-			}
-
-			sessionID := uuid.New().String()
-			nextID := imageSearchHandler + ":next:" + sessionID
-			prevID := imageSearchHandler + ":prev:" + sessionID
-			stopID := imageSearchHandler + ":stop:" + sessionID
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle("Image search results").
-				WithOkColor().
-				WithImageUrl(links[0]).
-				WithFooter(fmt.Sprintf("Image [ %v / %v ]", 1, len(links)), "").
-				Build()
-
-			buttons := builders.NewActionRowBuilder().
-				AddButton("⬅️", discordgo.PrimaryButton, prevID).
-				AddButton("➡️", discordgo.PrimaryButton, nextID).
-				AddButton("⏹️", discordgo.PrimaryButton, stopID).
-				Build()
-
-			replyData := builders.NewMessageSendBuilder().
-				Embed(embed).
-				AddActionRow(buttons).
-				Build()
-
-			reply, err := msg.ReplyComplex(replyData)
-			if err != nil {
-				return
-			}
-			searchData := service.NewImageSearch(msg.Message, reply, links, nextID, prevID, stopID)
-			m.imageCache.Set(searchData)
-
-			defer func() {
-				m.imageCache.Delete(reply.ID)
-				reply.Components = nil
-				emptyComponents := []discordgo.MessageComponent{}
-				if len(reply.Embeds) > 0 {
-					_, _ = msg.Sess.ChannelMessageEditComplex(&discordgo.MessageEdit{
-						Components: &emptyComponents,
-						ID:         reply.ID,
-						Channel:    reply.ChannelID,
-						Embed:      reply.Embeds[0],
-					})
-				}
-			}()
-
-			for {
-				select {
-				case id := <-searchData.UpdateCh:
-					switch id {
-					case nextID:
-						emb := searchData.UpdateEmbed(1)
-						_, _ = msg.Sess.ChannelMessageEditEmbed(reply.ChannelID, reply.ID, emb)
-					case prevID:
-						emb := searchData.UpdateEmbed(-1)
-						_, _ = msg.Sess.ChannelMessageEditEmbed(reply.ChannelID, reply.ID, emb)
-					case stopID:
-						_ = msg.Sess.ChannelMessageDelete(reply.ChannelID, reply.ID)
-						_ = msg.Sess.ChannelMessageDelete(msg.ChannelID(), msg.Message.ID)
-						m.imageCache.Delete(reply.ID)
-						return
-					}
-				case <-time.After(time.Second * 15):
-					return
-				}
-			}
+			_ = m.imageResults(query, msg, nil)
 		},
 	}
 }
@@ -274,5 +202,113 @@ func newImageComponentHandler(m *module) *bot.ModuleMessageComponent {
 				return it.Context().Err()
 			}
 		},
+	}
+}
+
+func (m *module) youtube(query string) (string, error) {
+	ids, err := m.search.SearchYoutube(query)
+	if err != nil {
+		return "", bot.UserError("There was an issue, please try again!")
+	}
+	if len(ids) == 0 {
+		return "", bot.UserError("I got no results for that :(")
+	}
+	return "https://youtube.com/watch?v=" + ids[0], nil
+}
+
+func searchSlash(m *module, name string) *bot.ModuleApplicationCommand {
+	description := "Search for images"
+	if name == "youtube" {
+		description = "Search for a YouTube video"
+	}
+	return bot.NewSlashCommand(m, name).Description(description).Cooldown(2*time.Second, bot.CooldownScopeChannel).
+		AddOption(&discordgo.ApplicationCommandOption{Name: "query", Description: "What to search for", Type: discordgo.ApplicationCommandOptionString, Required: true}).
+		Handle(func(it *discord.DiscordApplicationCommand) error {
+			query, err := it.OptionString("query")
+			query = strings.TrimSpace(query)
+			if err != nil || query == "" {
+				return bot.UserError("Enter a search query.")
+			}
+			if err := it.Defer(); err != nil {
+				return err
+			}
+			if name == "image" {
+				return m.imageResults(query, nil, it)
+			}
+			url, err := m.youtube(query)
+			if err != nil {
+				return err
+			}
+			return it.EditResponse(url)
+		}).Build()
+}
+
+// Both command forms share one owner-checked button session and inactivity timeout.
+func (m *module) imageResults(query string, msg *discord.DiscordMessage, it *discord.DiscordApplicationCommand) error {
+	links, err := m.search.SearchGoogleImages(query)
+	if err != nil || len(links) == 0 {
+		text := "I found 0 results for that :("
+		if err != nil {
+			text = "There was an issue, please try again!"
+		}
+		if msg != nil {
+			_, err = msg.Reply(text)
+			return err
+		}
+		return bot.UserError(text)
+	}
+	token := uuid.New().String()
+	next, prev, stop := imageSearchHandler+":next:"+token, imageSearchHandler+":prev:"+token, imageSearchHandler+":stop:"+token
+	embed := builders.NewEmbedBuilder().WithTitle("Image search results").WithOkColor().WithImageUrl(links[0]).WithFooter(fmt.Sprintf("Image [ 1 / %d ]", len(links)), "").Build()
+	buttons := builders.NewActionRowBuilder().AddButton("⬅️", discordgo.PrimaryButton, prev).AddButton("➡️", discordgo.PrimaryButton, next).AddButton("⏹️", discordgo.PrimaryButton, stop).Build()
+	components := []discordgo.MessageComponent{buttons}
+	var reply *discordgo.Message
+	var ownerID string
+	var sess discord.DiscordSession
+	var done <-chan struct{}
+	if msg != nil {
+		ownerID, sess = msg.AuthorID(), msg.Sess
+		reply, err = msg.ReplyComplex(&discordgo.MessageSend{Embeds: []*discordgo.MessageEmbed{iutils.PrefixNotice(embed, "image")}, Components: components})
+	} else {
+		ownerID = it.AuthorID()
+		sess = it.Sess
+		done = it.Context().Done()
+		reply, err = it.EditResponseComplex(&discordgo.WebhookEdit{Embeds: &[]*discordgo.MessageEmbed{embed}, Components: &components})
+	}
+	if err != nil {
+		return err
+	}
+	search := service.NewImageSearch(ownerID, reply.ID, embed, links, next, prev, stop)
+	m.imageCache.Set(search)
+	defer m.imageCache.Delete(reply.ID)
+	for {
+		var edit discordgo.WebhookEdit
+		select {
+		case <-done:
+			return nil
+		case action := <-search.UpdateCh:
+			if action == stop {
+				err := sess.ChannelMessageDelete(reply.ChannelID, reply.ID)
+				if msg != nil {
+					_ = msg.Sess.ChannelMessageDelete(msg.ChannelID(), msg.ID())
+				}
+				return err
+			}
+			delta := 1
+			if action == prev {
+				delta = -1
+			}
+			edit.Embeds = &[]*discordgo.MessageEmbed{search.UpdateEmbed(delta)}
+		case <-time.After(15 * time.Second):
+			edit.Components = &[]discordgo.MessageComponent{}
+		}
+		if it != nil {
+			_, err = it.EditResponseComplex(&edit)
+		} else {
+			_, err = sess.ChannelMessageEditComplex(&discordgo.MessageEdit{ID: reply.ID, Channel: reply.ChannelID, Embeds: edit.Embeds, Components: edit.Components})
+		}
+		if err != nil || edit.Components != nil {
+			return err
+		}
 	}
 }
