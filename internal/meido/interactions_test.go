@@ -48,7 +48,7 @@ func TestMigratedInteractionRegistrationAndPing(t *testing.T) {
 		commands += len(mod.ApplicationCommands())
 		components += len(mod.MessageComponents())
 	}
-	require.Equal(t, 20, commands)
+	require.Equal(t, 23, commands)
 	require.Equal(t, 6, components)
 	calls := dispatch(t, b, s, &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}, Data: discordgo.ApplicationCommandInteractionData{Name: "ping", CommandType: discordgo.ChatApplicationCommand}}, 2)
 	require.Equal(t, "Pong", calls[0].Response.Data.Content)

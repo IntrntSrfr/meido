@@ -26,57 +26,7 @@ func newServerCommand(m *module) *bot.ModuleCommand {
 		AllowedTypes:     discord.MessageTypeCreate,
 		AllowDMs:         false,
 		Enabled:          true,
-		Execute: func(msg *discord.DiscordMessage) {
-			if len(msg.Args()) < 1 {
-				return
-			}
-
-			g, err := msg.Discord.Guild(msg.Message.GuildID)
-			if err != nil {
-				_, _ = msg.Reply("Error getting guild data")
-				return
-			}
-
-			tc, vc := 0, 0
-			for _, ch := range g.Channels {
-				if ch.Type == discordgo.ChannelTypeGuildText {
-					tc++
-				} else if ch.Type == discordgo.ChannelTypeGuildVoice {
-					vc++
-				}
-			}
-
-			users, bots := 0, 0
-			for _, mem := range g.Members {
-				if mem.User.Bot {
-					bots++
-				} else {
-					users++
-				}
-			}
-
-			owner, err := msg.Discord.Member(g.ID, g.OwnerID)
-			if err != nil {
-				_, _ = msg.Reply("Error getting guild data")
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithAuthor(g.Name, "").
-				WithOkColor().
-				AddField("Owner", fmt.Sprintf("%v\n(%v)", owner.Mention(), owner.User.ID), false).
-				AddField("Creation date", fmt.Sprintf("<t:%v:R>", utils.IDToTimestamp(g.ID).Unix()), false).
-				AddField("Members", fmt.Sprintf("Total: %v\nHuman: %v\nBots: %v", g.MemberCount, users, bots), true).
-				AddField("Channels", fmt.Sprintf("Total: %v\nText: %v\nVoice: %v", len(g.Channels), tc, vc), true).
-				AddField("Roles", fmt.Sprintf("%v roles", len(g.Roles)), true)
-
-			if g.Icon != "" {
-				embed = embed.WithThumbnail(fmt.Sprintf("https://cdn.discordapp.com/icons/%v/%v.png", g.ID, g.Icon))
-				embed = embed.WithAuthor(g.Name, fmt.Sprintf("https://cdn.discordapp.com/icons/%v/%v.png", g.ID, g.Icon))
-			}
-
-			_, _ = msg.ReplyEmbed(embed.Build())
-		},
+		Execute:          serverReply("info"),
 	}
 }
 
@@ -95,27 +45,7 @@ func newServerSplashCommand(m *module) *bot.ModuleCommand {
 		AllowedTypes:     discord.MessageTypeCreate,
 		AllowDMs:         false,
 		Enabled:          true,
-		Execute: func(msg *discord.DiscordMessage) {
-			if len(msg.Args()) < 1 {
-				return
-			}
-
-			g, err := msg.Discord.Guild(msg.Message.GuildID)
-			if err != nil {
-				return
-			}
-
-			if g.Splash == "" {
-				_, _ = msg.Reply("This server doesn't have a splash!")
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle(g.Name).
-				WithOkColor().
-				WithImageUrl(fmt.Sprintf("https://cdn.discordapp.com/splashes/%v/%v.png?size=2048", g.ID, g.Splash))
-			_, _ = msg.ReplyEmbed(embed.Build())
-		},
+		Execute:          serverReply("splash"),
 	}
 }
 
@@ -134,26 +64,7 @@ func newServerIconCommand(m *module) *bot.ModuleCommand {
 		AllowedTypes:     discord.MessageTypeCreate,
 		AllowDMs:         false,
 		Enabled:          true,
-		Execute: func(msg *discord.DiscordMessage) {
-			if len(msg.Args()) < 1 {
-				return
-			}
-			g, err := msg.Discord.Guild(msg.Message.GuildID)
-			if err != nil {
-				return
-			}
-
-			if g.Icon == "" {
-				_, _ = msg.Reply("This server doesn't have an icon!")
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle(g.Name).
-				WithOkColor().
-				WithImageUrl(g.IconURL("1024"))
-			_, _ = msg.ReplyEmbed(embed.Build())
-		},
+		Execute:          serverReply("icon"),
 	}
 }
 
@@ -172,26 +83,99 @@ func newServerBannerCommand(m *module) *bot.ModuleCommand {
 		AllowedTypes:     discord.MessageTypeCreate,
 		AllowDMs:         false,
 		Enabled:          true,
-		Execute: func(msg *discord.DiscordMessage) {
-			if len(msg.Args()) < 1 {
-				return
-			}
-
-			g, err := msg.Discord.Guild(msg.Message.GuildID)
-			if err != nil {
-				return
-			}
-
-			if g.Banner == "" {
-				_, _ = msg.Reply("This server doesn't have a banner!")
-				return
-			}
-
-			embed := builders.NewEmbedBuilder().
-				WithTitle(g.Name).
-				WithOkColor().
-				WithImageUrl(fmt.Sprintf("https://cdn.discordapp.com/banners/%v/%v.png?size=2048", g.ID, g.Banner))
-			_, _ = msg.ReplyEmbed(embed.Build())
-		},
+		Execute:          serverReply("banner"),
 	}
+}
+
+func serverReply(action string) func(*discord.DiscordMessage) {
+	return func(msg *discord.DiscordMessage) {
+		embed, err := serverEmbed(msg.Discord, msg.GuildID(), action)
+		if err != nil {
+			_, _ = msg.Reply(err.Error())
+			return
+		}
+		_, _ = msg.ReplyEmbed(embed)
+	}
+}
+
+func newServerSlash(m *module) *bot.ModuleApplicationCommand {
+	cmd := bot.NewSlashCommand(m, "server").
+		Description("Show server information and images").
+		GuildOnly().
+		Cooldown(5*time.Second, bot.CooldownScopeChannel)
+
+	for _, action := range []string{"info", "icon", "banner", "splash"} {
+		run := func(it *discord.DiscordApplicationCommand) error {
+			embed, err := serverEmbed(it.Discord, it.GuildID(), action)
+			if err != nil {
+				return err
+			}
+			return it.RespondEmbed(embed)
+		}
+
+		cmd.AddSubcommand(bot.Subcommand(action, "Show the server "+action).Handle(run))
+	}
+
+	return cmd.Build()
+}
+
+func serverEmbed(d *discord.Discord, guildID, action string) (*discordgo.MessageEmbed, error) {
+	guild, err := d.Guild(guildID)
+	if err != nil {
+		return nil, bot.UserError("Could not load the server.")
+	}
+
+	var url string
+	switch action {
+	case "info":
+		return serverInfo(guild), nil
+	case "icon":
+		url = guild.IconURL("1024")
+	case "banner":
+		url = guild.BannerURL("2048")
+	case "splash":
+		if guild.Splash != "" {
+			url = fmt.Sprintf("https://cdn.discordapp.com/splashes/%s/%s.png?size=2048",
+				guild.ID, guild.Splash)
+		}
+	}
+
+	if url == "" {
+		return nil, bot.UserError("This server has no " + action + ".")
+	}
+
+	embed := builders.NewEmbedBuilder().
+		WithTitle(guild.Name).
+		WithOkColor().
+		WithImageUrl(url)
+
+	return embed.Build(), nil
+}
+
+func serverInfo(guild *discordgo.Guild) *discordgo.MessageEmbed {
+	var text, voice int
+	for _, channel := range guild.Channels {
+		switch channel.Type {
+		case discordgo.ChannelTypeGuildText:
+			text++
+		case discordgo.ChannelTypeGuildVoice:
+			voice++
+		}
+	}
+
+	channels := fmt.Sprintf("Total: %d\nText: %d\nVoice: %d", len(guild.Channels), text, voice)
+	created := utils.IDToTimestamp(guild.ID)
+	embed := builders.NewEmbedBuilder().
+		WithAuthor(guild.Name, guild.IconURL("256")).
+		WithOkColor().
+		AddField("Owner", fmt.Sprintf("<@%s>\n(%s)", guild.OwnerID, guild.OwnerID), false).
+		AddField("Creation date", fmt.Sprintf("<t:%d:R>", created.Unix()), false).
+		AddField("Approx. members", fmt.Sprint(guild.MemberCount), true).
+		AddField("Channels", channels, true).
+		AddField("Roles", fmt.Sprintf("%d roles", len(guild.Roles)), true)
+
+	if guild.Icon != "" {
+		embed.WithThumbnail(guild.IconURL("256"))
+	}
+	return embed.Build()
 }

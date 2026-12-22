@@ -46,6 +46,9 @@ func (m *module) Hook() error {
 		newHelpSlash(m),
 		newPingSlash(m),
 		newStatsSlash(m),
+		newServerSlash(m),
+		newIDTimestampSlash(m),
+		newInviteSlash(m),
 	); err != nil {
 		return err
 	}
@@ -157,16 +160,18 @@ func newStatsSlash(m *module) *bot.ModuleApplicationCommand {
 	exec := func(dac *discord.DiscordApplicationCommand) error {
 		var memory runtime.MemStats
 		runtime.ReadMemStats(&memory)
-		guilds, bots, humans, total := getGuildCounts(dac)
+		servers, memberships := getGuildCounts(dac.Discord)
 		uptime := time.Since(m.startTime)
 		countStr := getCommandCountString(m)
 		bugs := rand.New(rand.NewSource(m.startTime.UnixNano())).Intn(1000)
 
-		embed := builders.NewEmbedBuilder().WithTitle("Meido statistics").WithOkColor().
+		embed := builders.NewEmbedBuilder().
+			WithTitle("Meido statistics").
+			WithOkColor().
 			AddField("⏳ Uptime", uptime.String(), true).
 			AddField("⌨️ Commands ran", countStr, true).
-			AddField("🖥️ Servers", fmt.Sprint(len(guilds)), true).
-			AddField("🧑‍🤝‍🧑 Users", fmt.Sprintf("Total: %v\nHumans: %v\nBots: %v", total, humans, bots), true).
+			AddField("🖥️ Servers", fmt.Sprint(servers), true).
+			AddField("Approx. memberships", fmt.Sprint(memberships), true).
 			AddField("💾 Memory usage", fmt.Sprintf("%v/%v", humanize.Bytes(memory.Alloc), humanize.Bytes(memory.Sys)), true).
 			AddField("🗑️ Garbage collected", humanize.Bytes(memory.TotalAlloc-memory.Alloc), true).
 			AddField("👑 Owner IDs", strings.Join(m.Bot.Config.GetStringSlice("owner_ids"), ", "), true).
@@ -177,25 +182,18 @@ func newStatsSlash(m *module) *bot.ModuleApplicationCommand {
 	return bld.Handle(exec).Build()
 }
 
-func getGuildCounts(dac *discord.DiscordApplicationCommand) ([]*discordgo.Guild, int, int, int) {
-	var (
-		totalUsers  int
-		totalBots   int
-		totalHumans int
-	)
-
-	guilds := dac.Sess.State().Guilds
-	for _, guild := range guilds {
-		for _, mem := range guild.Members {
-			if mem.User.Bot {
-				totalBots++
-			} else {
-				totalHumans++
-			}
+func getGuildCounts(d *discord.Discord) (servers, memberships int) {
+	for _, session := range d.Sessions {
+		state := session.State()
+		state.RLock()
+		servers += len(state.Guilds)
+		for _, guild := range state.Guilds {
+			memberships += guild.MemberCount
 		}
-		totalUsers += guild.MemberCount
+		state.RUnlock()
 	}
-	return guilds, totalBots, totalHumans, totalUsers
+
+	return servers, memberships
 }
 
 func getCommandCountString(m *module) string {
@@ -324,9 +322,7 @@ func newInviteCommand(m *module) *bot.ModuleCommand {
 		AllowDMs:         true,
 		Enabled:          true,
 		Execute: func(msg *discord.DiscordMessage) {
-			botLink := "<https://discordapp.com/oauth2/authorize?client_id=" + msg.Sess.State().User.ID + "&scope=bot>"
-			serverLink := "https://discord.gg/KgMEGK3"
-			_, _ = msg.Reply(fmt.Sprintf("Invite me to your server: %v\nSupport server: %v", botLink, serverLink))
+			_, _ = msg.Reply(inviteText(msg.Sess.State().User.ID))
 		},
 	}
 }
