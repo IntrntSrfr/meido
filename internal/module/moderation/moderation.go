@@ -12,7 +12,6 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/utils"
-	"github.com/intrntsrfr/meido/pkg/utils/builders"
 	"go.uber.org/zap"
 )
 
@@ -36,7 +35,11 @@ func (m *module) Hook() error {
 	if err := m.RegisterApplicationCommands(
 		banSlash(m),
 		unbanSlash(m),
-		hackbanSlash(m)); err != nil {
+		hackbanSlash(m),
+		newKickSlash(m),
+		newTimeoutSlash(m, "mute"),
+		newTimeoutSlash(m, "unmute"),
+	); err != nil {
 		return err
 	}
 	err := m.RegisterPassives(newCheckFilterPassive(m))
@@ -276,32 +279,12 @@ func (m *module) kickCommand(msg *discord.DiscordMessage) {
 		return
 	}
 
-	g, err := msg.Discord.Guild(msg.Message.GuildID)
+	embed, err := kick(msg.Discord, msg.GuildID(), msg.Author(), targetUser, reason)
 	if err != nil {
+		_, _ = msg.Reply(err.Error())
 		return
 	}
-
-	userCh, userChErr := msg.Sess.UserChannelCreate(targetUser.User.ID)
-	if userChErr == nil {
-		if reason == "" {
-			_, _ = msg.Sess.ChannelMessageSend(userCh.ID, fmt.Sprintf("You have been kicked from %v.", g.Name))
-		} else {
-			_, _ = msg.Sess.ChannelMessageSend(userCh.ID, fmt.Sprintf("You have been kicked from %v for the following reason: %v", g.Name, reason))
-		}
-	}
-
-	err = msg.Sess.GuildMemberDeleteWithReason(g.ID, targetUser.User.ID, fmt.Sprintf("%v - %v", msg.Message.Author.String(), reason))
-	if err != nil {
-		_, _ = msg.Reply("Something went wrong when trying to kick that user, please try again!")
-		return
-	}
-
-	embed := builders.NewEmbedBuilder().
-		WithTitle("User kicked").
-		WithOkColor().
-		AddField("Username", targetUser.Mention(), true).
-		AddField("ID", targetUser.User.ID, true)
-	_, _ = msg.ReplyEmbed(embed.Build())
+	_, _ = msg.ReplyEmbed(embed)
 }
 
 func newPruneCommand(m *module) *bot.ModuleCommand {

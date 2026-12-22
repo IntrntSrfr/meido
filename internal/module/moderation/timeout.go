@@ -34,13 +34,9 @@ func (m *module) muteCommand(msg *discord.DiscordMessage) {
 	}
 	duration := time.Hour * 24
 	if len(msg.Args()) > 2 {
-		pDur, err := time.ParseDuration(msg.Args()[2])
+		pDur, err := muteDuration(msg.Args()[2])
 		if err != nil {
-			_, _ = msg.Reply("invalid time format - I allow hours and minutes! Example: 1h30m")
-			return
-		}
-		if pDur < time.Minute || pDur > time.Hour*24*28 {
-			_, _ = msg.Reply("duration is either too short or too long - Minimum 1 minute, max 28 days")
+			_, _ = msg.Reply(err.Error())
 			return
 		}
 		duration = pDur
