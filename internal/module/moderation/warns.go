@@ -282,6 +282,7 @@ func newClearAllWarnsCommand(m *module) *bot.ModuleCommand {
 		Execute:          m.clearallwarnsCommand,
 	}
 }
+
 func (m *module) clearallwarnsCommand(msg *discord.DiscordMessage) {
 	if len(msg.Args()) < 2 {
 		return

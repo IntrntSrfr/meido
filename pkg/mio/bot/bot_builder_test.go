@@ -17,12 +17,17 @@ func TestBotBuilderIntents(t *testing.T) {
 		}{
 			{"zero", 0},
 			{"guilds only", discordgo.IntentsGuilds},
-			{"privileged opt in", discordgo.IntentsGuilds | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent},
+			{
+				"privileged opt in",
+				discordgo.IntentsGuilds | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent,
+			},
 		} {
 			t.Run(tc.name+map[bool]string{false: "/new", true: "/custom"}[custom], func(t *testing.T) {
 				cfg := test.NewTestConfig()
 				cfg.Set("shards", 3)
-				b := NewBotBuilder(cfg).WithLogger(mio.NewDiscardLogger()).WithDefaultHandlers().WithIntents(tc.mask)
+				b := NewBotBuilder(cfg).
+					WithLogger(mio.NewDiscardLogger()).
+					WithDefaultHandlers().WithIntents(tc.mask)
 				if custom {
 					b.WithDiscord(discord.NewDiscord("test", 3, mio.NewDiscardLogger(), discord.WithIntents(discordgo.IntentsAll)))
 				}
@@ -38,7 +43,10 @@ func TestBotBuilderIntents(t *testing.T) {
 }
 
 func TestBotBuilderDefaultIntents(t *testing.T) {
-	b := NewBotBuilder(test.NewTestConfig()).WithLogger(mio.NewDiscardLogger()).WithDefaultHandlers().Build()
+	b := NewBotBuilder(test.NewTestConfig()).
+		WithLogger(mio.NewDiscardLogger()).
+		WithDefaultHandlers().
+		Build()
 	if got := b.Discord.Sess.Real().Identify.Intents; got != discordgo.IntentsAllWithoutPrivileged {
 		t.Fatalf("default intents = %v, want non-privileged intents", got)
 	}
@@ -46,7 +54,11 @@ func TestBotBuilderDefaultIntents(t *testing.T) {
 
 func TestBotBuilderPreservesCustomIntents(t *testing.T) {
 	d := discord.NewDiscord("test", 2, mio.NewDiscardLogger(), discord.WithIntents(discordgo.IntentsGuilds))
-	b := NewBotBuilder(test.NewTestConfig()).WithDiscord(d).WithDefaultHandlers().Build()
+	b := NewBotBuilder(test.NewTestConfig()).
+		WithDiscord(d).
+		WithDefaultHandlers().
+		Build()
+
 	for i, sess := range b.Discord.Sessions {
 		if got := sess.Real().Identify.Intents; got != discordgo.IntentsGuilds {
 			t.Errorf("shard %d custom intents overwritten: %v", i, got)
@@ -59,14 +71,21 @@ func TestBuilderCacheAndChunking(t *testing.T) {
 	d := discord.NewDiscord("test", 3, logger, discord.WithIntents(discordgo.IntentsGuildMembers))
 	for _, sess := range d.Sessions {
 		s := sess.Real()
-		if s.State.MaxMessageCount != 100 || s.State.TrackVoice || s.State.TrackPresences || !shouldRequestMembers(s, true) || shouldRequestMembers(s, false) {
+		if s.State.MaxMessageCount != 100 || s.State.TrackVoice || s.State.TrackPresences ||
+			!shouldRequestMembers(s, true) || shouldRequestMembers(s, false) {
 			t.Fatal("unexpected default tracking or chunking")
 		}
 	}
-	b := NewBotBuilder(test.NewTestConfig()).WithDiscord(d).WithDefaultHandlers().WithCacheConfig(discord.CacheConfig{TrackRoles: true, TrackChannels: true}).Build()
+	b := NewBotBuilder(test.NewTestConfig()).
+		WithDiscord(d).
+		WithDefaultHandlers().
+		WithCacheConfig(discord.CacheConfig{TrackRoles: true, TrackChannels: true}).
+		Build()
+
 	for _, sess := range b.Discord.Sessions {
 		s := sess.State()
-		if s.MaxMessageCount != 0 || s.TrackMembers || !s.TrackRoles || !s.TrackChannels || shouldRequestMembers(sess.Real(), true) {
+		if s.MaxMessageCount != 0 || s.TrackMembers || !s.TrackRoles || !s.TrackChannels ||
+			shouldRequestMembers(sess.Real(), true) {
 			t.Fatal("cache override did not reach every shard")
 		}
 	}

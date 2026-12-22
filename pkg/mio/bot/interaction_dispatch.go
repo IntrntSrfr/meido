@@ -32,7 +32,10 @@ func handleInteractionError(logger mio.Logger, it *discord.DiscordInteraction, e
 	var responseErr error
 	if it.Interaction.Type == discordgo.InteractionApplicationCommandAutocomplete {
 		if it.ResponseState() == discord.ResponseUnacknowledged {
-			responseErr = it.RespondComplex(&discordgo.InteractionResponseData{Choices: []*discordgo.ApplicationCommandOptionChoice{}}, discordgo.InteractionApplicationCommandAutocompleteResult)
+			data := &discordgo.InteractionResponseData{
+				Choices: []*discordgo.ApplicationCommandOptionChoice{},
+			}
+			responseErr = it.RespondComplex(data, discordgo.InteractionApplicationCommandAutocompleteResult)
 		}
 	} else {
 		switch it.ResponseState() {
@@ -46,9 +49,11 @@ func handleInteractionError(logger mio.Logger, it *discord.DiscordInteraction, e
 		logger.Error("Could not report interaction failure", "interactionID", it.ID(), "error", responseErr)
 	}
 }
+
 func hasPermissions(actual, required int64) bool {
 	return actual&discordgo.PermissionAdministrator != 0 || actual&required == required
 }
+
 func (m *ModuleBase) checkInteraction(p InteractionPolicy, it *discord.DiscordInteraction, params discord.RouteParams) error {
 	if !p.Enabled {
 		return UserError("This interaction is disabled.")
@@ -62,7 +67,8 @@ func (m *ModuleBase) checkInteraction(p InteractionPolicy, it *discord.DiscordIn
 	if p.AuthorParam != "" && (it.AuthorID() == "" || params[p.AuthorParam] != it.AuthorID()) {
 		return UserError("This interaction belongs to another user.")
 	}
-	if p.UserPermissions != 0 && (it.IsDM() || it.Interaction.Member == nil || !hasPermissions(it.Interaction.Member.Permissions, p.UserPermissions)) {
+	if p.UserPermissions != 0 && (it.IsDM() || it.Interaction.Member == nil ||
+		!hasPermissions(it.Interaction.Member.Permissions, p.UserPermissions)) {
 		return UserError("You do not have permission to do that.")
 	}
 	if !hasPermissions(it.Interaction.AppPermissions, p.BotPermissions) {
@@ -70,6 +76,7 @@ func (m *ModuleBase) checkInteraction(p InteractionPolicy, it *discord.DiscordIn
 	}
 	return nil
 }
+
 func (m *ModuleBase) acquireInteraction(p InteractionPolicy, it *discord.DiscordInteraction, path string) error {
 	var scopeID string
 	switch p.CooldownScope {
@@ -125,6 +132,7 @@ func (m *ModuleBase) HandleInteraction(it *discord.DiscordInteraction) bool {
 	}
 	return false
 }
+
 func (m *ModuleBase) runApplicationCommand(c *ModuleApplicationCommand, it *discord.DiscordApplicationCommand) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -172,6 +180,7 @@ func (m *ModuleBase) runApplicationCommand(c *ModuleApplicationCommand, it *disc
 	m.Bot.Emit(&ApplicationCommandRan{c, it})
 	handleInteractionError(m.Logger, it.DiscordInteraction, handler(it))
 }
+
 func (m *ModuleBase) runMessageComponent(c *ModuleMessageComponent, it *discord.DiscordMessageComponent) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -190,6 +199,7 @@ func (m *ModuleBase) runMessageComponent(c *ModuleMessageComponent, it *discord.
 	m.Bot.Emit(&MessageComponentRan{c, it})
 	handleInteractionError(m.Logger, it.DiscordInteraction, c.Handle(it))
 }
+
 func (m *ModuleBase) runModalSubmit(c *ModuleModalSubmit, it *discord.DiscordModalSubmit) {
 	defer func() {
 		if r := recover(); r != nil {

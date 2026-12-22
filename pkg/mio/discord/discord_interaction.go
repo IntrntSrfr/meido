@@ -21,10 +21,13 @@ func (d *DiscordApplicationCommand) CommandPath() string {
 	path, _ := selectedOptions(d.Data)
 	return strings.Join(path, ":")
 }
+
 func selectedOptions(data discordgo.ApplicationCommandInteractionData) ([]string, []*discordgo.ApplicationCommandInteractionDataOption) {
 	path := []string{data.Name}
 	options := data.Options
-	for len(options) == 1 && options[0] != nil && (options[0].Type == discordgo.ApplicationCommandOptionSubCommand || options[0].Type == discordgo.ApplicationCommandOptionSubCommandGroup) {
+	for len(options) == 1 && options[0] != nil &&
+		(options[0].Type == discordgo.ApplicationCommandOptionSubCommand ||
+			options[0].Type == discordgo.ApplicationCommandOptionSubCommandGroup) {
 		path = append(path, options[0].Name)
 		options = options[0].Options
 	}
@@ -41,7 +44,9 @@ func (d *DiscordApplicationCommand) Option(name string) (*discordgo.ApplicationC
 	}
 	return nil, false
 }
+
 func (d *DiscordApplicationCommand) HasOption(name string) bool { _, ok := d.Option(name); return ok }
+
 func (d *DiscordApplicationCommand) optionValue(name string, kind discordgo.ApplicationCommandOptionType) (any, error) {
 	opt, ok := d.Option(name)
 	if !ok {
@@ -52,6 +57,7 @@ func (d *DiscordApplicationCommand) optionValue(name string, kind discordgo.Appl
 	}
 	return opt.Value, nil
 }
+
 func optionAs[T any](d *DiscordApplicationCommand, name string, kind discordgo.ApplicationCommandOptionType) (T, error) {
 	var zero T
 	value, err := d.optionValue(name, kind)
@@ -64,15 +70,19 @@ func optionAs[T any](d *DiscordApplicationCommand, name string, kind discordgo.A
 	}
 	return typed, nil
 }
+
 func (d *DiscordApplicationCommand) OptionString(name string) (string, error) {
 	return optionAs[string](d, name, discordgo.ApplicationCommandOptionString)
 }
+
 func (d *DiscordApplicationCommand) OptionBool(name string) (bool, error) {
 	return optionAs[bool](d, name, discordgo.ApplicationCommandOptionBoolean)
 }
+
 func (d *DiscordApplicationCommand) OptionNumber(name string) (float64, error) {
 	return optionAs[float64](d, name, discordgo.ApplicationCommandOptionNumber)
 }
+
 func (d *DiscordApplicationCommand) OptionInt(name string) (int64, error) {
 	value, err := d.optionValue(name, discordgo.ApplicationCommandOptionInteger)
 	if err != nil {
@@ -90,7 +100,13 @@ func (d *DiscordApplicationCommand) OptionInt(name string) (int64, error) {
 	}
 	return 0, fmt.Errorf("option %q: invalid integer", name)
 }
-func resolvedEntity[T any](d *DiscordApplicationCommand, name string, kind discordgo.ApplicationCommandOptionType, entities map[string]*T) (*T, error) {
+
+func resolvedEntity[T any](
+	d *DiscordApplicationCommand,
+	name string,
+	kind discordgo.ApplicationCommandOptionType,
+	entities map[string]*T,
+) (*T, error) {
 	id, err := optionAs[string](d, name, kind)
 	if err != nil {
 		return nil, err
@@ -100,12 +116,14 @@ func resolvedEntity[T any](d *DiscordApplicationCommand, name string, kind disco
 	}
 	return nil, fmt.Errorf("option %q: entity %q is not resolved", name, id)
 }
+
 func (d *DiscordApplicationCommand) resolved() *discordgo.ApplicationCommandInteractionDataResolved {
 	if d.Data.Resolved == nil {
 		return &discordgo.ApplicationCommandInteractionDataResolved{}
 	}
 	return d.Data.Resolved
 }
+
 func (d *DiscordApplicationCommand) OptionUser(name string) (*discordgo.User, error) {
 	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionUser, d.resolved().Users)
 }
@@ -131,9 +149,11 @@ func (d *DiscordApplicationCommand) OptionMember(name string) (*discordgo.Member
 func (d *DiscordApplicationCommand) OptionRole(name string) (*discordgo.Role, error) {
 	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionRole, d.resolved().Roles)
 }
+
 func (d *DiscordApplicationCommand) OptionChannel(name string) (*discordgo.Channel, error) {
 	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionChannel, d.resolved().Channels)
 }
+
 func (d *DiscordApplicationCommand) OptionAttachment(name string) (*discordgo.MessageAttachment, error) {
 	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionAttachment, d.resolved().Attachments)
 }
@@ -142,6 +162,7 @@ func (d *DiscordApplicationCommand) OptionAttachment(name string) (*discordgo.Me
 type RouteParams map[string]string
 
 func (p RouteParams) Param(name string) string { return p[name] }
+
 func (p RouteParams) ParamInt(name string) (int, error) {
 	value, ok := p[name]
 	if !ok {
@@ -159,6 +180,7 @@ type DiscordMessageComponent struct {
 	RouteParams
 	Data discordgo.MessageComponentInteractionData
 }
+
 type DiscordModalSubmit struct {
 	*DiscordInteraction
 	RouteParams
@@ -195,6 +217,7 @@ func (d *DiscordModalSubmit) Text(fieldID string) (string, error) {
 	}
 	return "", fmt.Errorf("missing modal field %q", fieldID)
 }
+
 func (d *DiscordModalSubmit) RequiredText(fieldID string) (string, error) {
 	value, err := d.Text(fieldID)
 	if err != nil {
@@ -217,12 +240,14 @@ func (d *DiscordAutocomplete) FocusedOption() *discordgo.ApplicationCommandInter
 	}
 	return nil
 }
+
 func (d *DiscordAutocomplete) FocusedValue() string {
 	if opt := d.FocusedOption(); opt != nil {
 		return fmt.Sprint(opt.Value)
 	}
 	return ""
 }
+
 func (d *DiscordAutocomplete) Suggest(choices ...*discordgo.ApplicationCommandOptionChoice) error {
 	if len(choices) > 25 {
 		choices = choices[:25]
@@ -232,13 +257,17 @@ func (d *DiscordAutocomplete) Suggest(choices ...*discordgo.ApplicationCommandOp
 	}
 	return d.RespondComplex(&discordgo.InteractionResponseData{Choices: choices}, discordgo.InteractionApplicationCommandAutocompleteResult)
 }
+
 func (d *DiscordAutocomplete) SuggestStrings(values ...string) error {
 	if len(values) > 25 {
 		values = values[:25]
 	}
 	choices := make([]*discordgo.ApplicationCommandOptionChoice, len(values))
 	for i, value := range values {
-		choices[i] = &discordgo.ApplicationCommandOptionChoice{Name: value, Value: value}
+		choices[i] = &discordgo.ApplicationCommandOptionChoice{
+			Name:  value,
+			Value: value,
+		}
 	}
 	return d.Suggest(choices...)
 }

@@ -50,6 +50,7 @@ type ModuleMessageComponent struct {
 	Name   string
 	Handle func(*discord.DiscordMessageComponent) error `json:"-"`
 }
+
 type ModuleModalSubmit struct {
 	InteractionPolicy
 	Mod    Module
@@ -64,35 +65,46 @@ func applicationCommandKey(c *ModuleApplicationCommand) string {
 type ModuleApplicationCommandBuilder struct{ command *ModuleApplicationCommand }
 
 func NewModuleApplicationCommandBuilder(mod Module, name string) *ModuleApplicationCommandBuilder {
-	return &ModuleApplicationCommandBuilder{command: &ModuleApplicationCommand{
-		Mod: mod, ApplicationCommand: &discordgo.ApplicationCommand{Name: name},
-		InteractionPolicy: InteractionPolicy{Enabled: true},
-		handlers:          make(map[string]ApplicationHandler), autocomplete: make(map[string]map[string]AutocompleteHandler),
-	}}
+	return &ModuleApplicationCommandBuilder{
+		command: &ModuleApplicationCommand{
+			Mod:                mod,
+			ApplicationCommand: &discordgo.ApplicationCommand{Name: name},
+			InteractionPolicy:  InteractionPolicy{Enabled: true},
+			handlers:           make(map[string]ApplicationHandler),
+			autocomplete:       make(map[string]map[string]AutocompleteHandler),
+		},
+	}
 }
+
 func NewSlashCommand(mod Module, name string) *ModuleApplicationCommandBuilder {
 	return NewModuleApplicationCommandBuilder(mod, name).Type(discordgo.ChatApplicationCommand)
 }
+
 func (b *ModuleApplicationCommandBuilder) Description(text string) *ModuleApplicationCommandBuilder {
 	b.command.Description = text
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) Type(kind discordgo.ApplicationCommandType) *ModuleApplicationCommandBuilder {
 	b.command.Type = kind
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) AddOption(option *discordgo.ApplicationCommandOption) *ModuleApplicationCommandBuilder {
 	b.command.Options = append(b.command.Options, option)
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) DefaultMemberPermissions(mask int64) *ModuleApplicationCommandBuilder {
 	b.command.DefaultMemberPermissions = &mask
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) Handle(handler ApplicationHandler) *ModuleApplicationCommandBuilder {
 	b.command.Handle = handler
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) Autocomplete(option string, handler AutocompleteHandler) *ModuleApplicationCommandBuilder {
 	if b.command.autocomplete[""] == nil {
 		b.command.autocomplete[""] = make(map[string]AutocompleteHandler)
@@ -108,20 +120,31 @@ type SubcommandBuilder struct {
 }
 
 func Subcommand(name, description string) *SubcommandBuilder {
-	return &SubcommandBuilder{option: &discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionSubCommand, Name: name, Description: description}, autocomplete: make(map[string]AutocompleteHandler)}
+	return &SubcommandBuilder{
+		option: &discordgo.ApplicationCommandOption{
+			Type:        discordgo.ApplicationCommandOptionSubCommand,
+			Name:        name,
+			Description: description,
+		},
+		autocomplete: make(map[string]AutocompleteHandler),
+	}
 }
+
 func (b *SubcommandBuilder) AddOption(option *discordgo.ApplicationCommandOption) *SubcommandBuilder {
 	b.option.Options = append(b.option.Options, option)
 	return b
 }
+
 func (b *SubcommandBuilder) Handle(handler ApplicationHandler) *SubcommandBuilder {
 	b.handler = handler
 	return b
 }
+
 func (b *SubcommandBuilder) Autocomplete(option string, handler AutocompleteHandler) *SubcommandBuilder {
 	b.autocomplete[option] = handler
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) AddSubcommand(sub *SubcommandBuilder) *ModuleApplicationCommandBuilder {
 	if sub == nil {
 		panic("nil subcommand")
@@ -131,8 +154,13 @@ func (b *ModuleApplicationCommandBuilder) AddSubcommand(sub *SubcommandBuilder) 
 	b.command.autocomplete[sub.option.Name] = sub.autocomplete
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) Group(name, description string, subs ...*SubcommandBuilder) *ModuleApplicationCommandBuilder {
-	group := &discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionSubCommandGroup, Name: name, Description: description}
+	group := &discordgo.ApplicationCommandOption{
+		Type:        discordgo.ApplicationCommandOptionSubCommandGroup,
+		Name:        name,
+		Description: description,
+	}
 	for _, sub := range subs {
 		if sub == nil {
 			panic("nil subcommand")
@@ -145,12 +173,14 @@ func (b *ModuleApplicationCommandBuilder) Group(name, description string, subs .
 	b.command.Options = append(b.command.Options, group)
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) Build() *ModuleApplicationCommand {
 	if err := b.command.validate(); err != nil {
 		panic(err)
 	}
 	return b.command
 }
+
 func (c *ModuleApplicationCommand) validate() error {
 	if c.ApplicationCommand == nil || c.Name == "" || c.Type < discordgo.ChatApplicationCommand || c.Type > discordgo.MessageApplicationCommand {
 		return fmt.Errorf("invalid application command name/type")
@@ -163,6 +193,7 @@ func (c *ModuleApplicationCommand) validate() error {
 	}
 	return c.validateOptions("", c.Options, 0)
 }
+
 func (c *ModuleApplicationCommand) validateOptions(path string, options []*discordgo.ApplicationCommandOption, depth int) error {
 	seen := map[string]bool{}
 	branches := false
@@ -175,7 +206,8 @@ func (c *ModuleApplicationCommand) validateOptions(path string, options []*disco
 		branch := opt.Type == discordgo.ApplicationCommandOptionSubCommand || opt.Type == discordgo.ApplicationCommandOptionSubCommandGroup
 		if branch {
 			branches = true
-			if (depth == 1 && opt.Type != discordgo.ApplicationCommandOptionSubCommand) || depth >= 2 {
+			if (depth == 1 &&
+				opt.Type != discordgo.ApplicationCommandOptionSubCommand) || depth >= 2 {
 				return fmt.Errorf("invalid subcommand nesting")
 			}
 			next := opt.Name
@@ -193,7 +225,8 @@ func (c *ModuleApplicationCommand) validateOptions(path string, options []*disco
 				}
 			} else {
 				for _, child := range opt.Options {
-					if child != nil && (child.Type == discordgo.ApplicationCommandOptionSubCommand || child.Type == discordgo.ApplicationCommandOptionSubCommandGroup) {
+					if child != nil && (child.Type == discordgo.ApplicationCommandOptionSubCommand ||
+						child.Type == discordgo.ApplicationCommandOptionSubCommandGroup) {
 						return fmt.Errorf("subcommand cannot contain subcommands")
 					}
 				}
@@ -231,7 +264,9 @@ func (c *ModuleApplicationCommand) validateOptions(path string, options []*disco
 				continue
 			}
 			found = true
-			if opt.Type != discordgo.ApplicationCommandOptionString && opt.Type != discordgo.ApplicationCommandOptionInteger && opt.Type != discordgo.ApplicationCommandOptionNumber {
+			if opt.Type != discordgo.ApplicationCommandOptionString &&
+				opt.Type != discordgo.ApplicationCommandOptionInteger &&
+				opt.Type != discordgo.ApplicationCommandOptionNumber {
 				return fmt.Errorf("invalid autocomplete option type")
 			}
 			if len(opt.Choices) > 0 {
@@ -250,6 +285,7 @@ func (c *ModuleApplicationCommand) validateOptions(path string, options []*disco
 	}
 	return nil
 }
+
 func (p InteractionPolicy) validate() error {
 	if p.Cooldown < 0 {
 		return fmt.Errorf("negative cooldown")
@@ -283,10 +319,12 @@ func (b *ModuleApplicationCommandBuilder) GuildOnly() *ModuleApplicationCommandB
 	b.command.DMPermission = &no
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) RequireBotOwner() *ModuleApplicationCommandBuilder {
 	b.command.BotOwnerOnly = true
 	return b
 }
+
 func (b *ModuleApplicationCommandBuilder) Cooldown(duration time.Duration, scope CooldownScope) *ModuleApplicationCommandBuilder {
 	b.command.Cooldown = duration
 	b.command.CooldownScope = scope

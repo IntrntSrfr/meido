@@ -31,11 +31,13 @@ func (s *Service) request(req *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	defer res.Body.Close()
 
 	if res.StatusCode != 200 {
 		return nil, errors.New("bad response code")
 	}
+
 	return io.ReadAll(res.Body)
 }
 
@@ -45,6 +47,7 @@ func parse[V Response](d []byte) (*V, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return &resp, nil
 }
 
@@ -92,6 +95,7 @@ func (s *Service) SearchDuckDuckGoImages(query string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	req.Header.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
 	req.Header.Add("Accept-Language", "en-US,en;q=0.9")
 	body, err := s.request(req)
@@ -105,6 +109,7 @@ func (s *Service) SearchDuckDuckGoImages(query string) ([]string, error) {
 	} else if m := ddgVQDAltReg.FindSubmatch(body); len(m) == 2 {
 		vqd = string(m[1])
 	}
+
 	if vqd == "" {
 		return nil, errors.New("failed to find ddg vqd token")
 	}
@@ -114,6 +119,7 @@ func (s *Service) SearchDuckDuckGoImages(query string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	req2.Header.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
 	req2.Header.Add("Accept-Language", "en-US,en;q=0.9")
 	req2.Header.Add("Referer", "https://duckduckgo.com/")
@@ -129,6 +135,7 @@ func (s *Service) SearchDuckDuckGoImages(query string) ([]string, error) {
 	}
 
 	var resp ddgImageResponse
+
 	if err := json.Unmarshal(b, &resp); err != nil {
 		return nil, err
 	}
@@ -139,12 +146,15 @@ func (s *Service) SearchDuckDuckGoImages(query string) ([]string, error) {
 		if r.Image == "" {
 			continue
 		}
+
 		if _, ok := seen[r.Image]; ok {
 			continue
 		}
+
 		seen[r.Image] = struct{}{}
 		links = append(links, r.Image)
 	}
+
 	return links, nil
 }
 
@@ -171,9 +181,11 @@ func (s *Service) SearchYoutube(query string) ([]string, error) {
 	}
 
 	var ids []string
+
 	for _, item := range resp.Items {
 		ids = append(ids, item.ID.VideoID)
 	}
+
 	return ids, nil
 }
 
@@ -191,14 +203,17 @@ func (c *ImageSearchCache) Set(i *ImageSearch) {
 	defer c.Unlock()
 	c.images[i.BotMsgID()] = i
 }
+
 func (c *ImageSearchCache) Get(id string) (*ImageSearch, bool) {
 	c.Lock()
 	defer c.Unlock()
 	if img, ok := c.images[id]; ok {
 		return img, true
 	}
+
 	return nil, false
 }
+
 func (c *ImageSearchCache) Delete(id string) {
 	c.Lock()
 	defer c.Unlock()
@@ -218,14 +233,30 @@ type ImageSearch struct {
 	initial                *discordgo.MessageEmbed
 }
 
-func NewImageSearch(ownerID, messageID string, embed *discordgo.MessageEmbed, links []string, next, prev, stop string) *ImageSearch {
-	return &ImageSearch{ownerID: ownerID, messageID: messageID, initial: embed, ImageLinks: links,
-		NextID: next, PrevID: prev, StopID: stop, UpdateCh: make(chan string), done: make(chan struct{})}
+func NewImageSearch(
+	ownerID, messageID string,
+	embed *discordgo.MessageEmbed,
+	links []string,
+	next, prev, stop string,
+) *ImageSearch {
+	return &ImageSearch{
+		ownerID:    ownerID,
+		messageID:  messageID,
+		initial:    embed,
+		ImageLinks: links,
+		NextID:     next,
+		PrevID:     prev,
+		StopID:     stop,
+		UpdateCh:   make(chan string),
+		done:       make(chan struct{}),
+	}
 }
 
 func (i *ImageSearch) Done() <-chan struct{} { return i.done }
-func (i *ImageSearch) AuthorID() string      { return i.ownerID }
-func (i *ImageSearch) BotMsgID() string      { return i.messageID }
+
+func (i *ImageSearch) AuthorID() string { return i.ownerID }
+
+func (i *ImageSearch) BotMsgID() string { return i.messageID }
 
 func (i *ImageSearch) UpdateEmbed(delta int) *discordgo.MessageEmbed {
 	newIndex := i.ImageIndex + delta
@@ -234,6 +265,7 @@ func (i *ImageSearch) UpdateEmbed(delta int) *discordgo.MessageEmbed {
 	} else if newIndex < 0 {
 		newIndex = len(i.ImageLinks) - 1
 	}
+
 	emb := *i.initial
 	image, footer := *emb.Image, *emb.Footer
 	emb.Image, emb.Footer = &image, &footer
@@ -243,6 +275,7 @@ func (i *ImageSearch) UpdateEmbed(delta int) *discordgo.MessageEmbed {
 	if hasExtra {
 		emb.Footer.Text += "\n" + extra
 	}
+
 	i.ImageIndex = newIndex
 	return &emb
 }

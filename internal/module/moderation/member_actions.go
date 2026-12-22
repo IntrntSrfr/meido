@@ -30,7 +30,12 @@ func reasonOption(required bool) *discordgo.ApplicationCommandOption {
 	}
 }
 
-func memberCommand(m *module, name, description string, permission int64, delay time.Duration) *bot.ModuleApplicationCommandBuilder {
+func memberCommand(
+	m *module,
+	name, description string,
+	permission int64,
+	delay time.Duration,
+) *bot.ModuleApplicationCommandBuilder {
 	return bot.NewSlashCommand(m, name).
 		Description(description).
 		GuildOnly().

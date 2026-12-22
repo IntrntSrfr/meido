@@ -111,7 +111,12 @@ func (s *DiscordSessionMock) AddHandlerOnce(handler interface{}) func() {
 	return func() {}
 }
 
-func (s *DiscordSessionMock) ApplicationCommandBulkOverwrite(appID string, guildID string, commands []*discordgo.ApplicationCommand, options ...discordgo.RequestOption) (createdCommands []*discordgo.ApplicationCommand, err error) {
+func (s *DiscordSessionMock) ApplicationCommandBulkOverwrite(
+	appID string,
+	guildID string,
+	commands []*discordgo.ApplicationCommand,
+	options ...discordgo.RequestOption,
+) (createdCommands []*discordgo.ApplicationCommand, err error) {
 	for _, c := range commands {
 		if strings.ToLower(c.Name) != c.Name {
 			return nil, errors.New("lower case name")
@@ -133,7 +138,12 @@ func (s *DiscordSessionMock) ChannelMessageDelete(channelID string, messageID st
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageEdit(channelID string, messageID string, content string, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageEdit(
+	channelID string,
+	messageID string,
+	content string,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
@@ -141,11 +151,21 @@ func (s *DiscordSessionMock) ChannelMessageEditComplex(m *discordgo.MessageEdit,
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageEditEmbed(channelID string, messageID string, embed *discordgo.MessageEmbed, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageEditEmbed(
+	channelID string,
+	messageID string,
+	embed *discordgo.MessageEmbed,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageEditEmbeds(channelID string, messageID string, embeds []*discordgo.MessageEmbed, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageEditEmbeds(
+	channelID string,
+	messageID string,
+	embeds []*discordgo.MessageEmbed,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
@@ -157,7 +177,11 @@ func (s *DiscordSessionMock) ChannelMessageSend(channelID string, content string
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageSendComplex(channelID string, data *discordgo.MessageSend, options ...discordgo.RequestOption) (st *discordgo.Message, err error) {
+func (s *DiscordSessionMock) ChannelMessageSendComplex(
+	channelID string,
+	data *discordgo.MessageSend,
+	options ...discordgo.RequestOption,
+) (st *discordgo.Message, err error) {
 	if !s.IsOpen {
 		return nil, errors.New("session is closed")
 	}
@@ -185,27 +209,57 @@ func (s *DiscordSessionMock) ChannelMessageSendComplex(channelID string, data *d
 	return message, nil
 }
 
-func (s *DiscordSessionMock) ChannelMessageSendEmbed(channelID string, embed *discordgo.MessageEmbed, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageSendEmbed(
+	channelID string,
+	embed *discordgo.MessageEmbed,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageSendEmbedReply(channelID string, embed *discordgo.MessageEmbed, reference *discordgo.MessageReference, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageSendEmbedReply(
+	channelID string,
+	embed *discordgo.MessageEmbed,
+	reference *discordgo.MessageReference,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageSendEmbeds(channelID string, embeds []*discordgo.MessageEmbed, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageSendEmbeds(
+	channelID string,
+	embeds []*discordgo.MessageEmbed,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageSendEmbedsReply(channelID string, embeds []*discordgo.MessageEmbed, reference *discordgo.MessageReference, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageSendEmbedsReply(
+	channelID string,
+	embeds []*discordgo.MessageEmbed,
+	reference *discordgo.MessageReference,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessageSendReply(channelID string, content string, reference *discordgo.MessageReference, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+func (s *DiscordSessionMock) ChannelMessageSendReply(
+	channelID string,
+	content string,
+	reference *discordgo.MessageReference,
+	options ...discordgo.RequestOption,
+) (*discordgo.Message, error) {
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelMessages(channelID string, limit int, beforeID string, afterID string, aroundID string, options ...discordgo.RequestOption) (st []*discordgo.Message, err error) {
+func (s *DiscordSessionMock) ChannelMessages(
+	channelID string,
+	limit int,
+	beforeID string,
+	afterID string,
+	aroundID string,
+	options ...discordgo.RequestOption,
+) (st []*discordgo.Message, err error) {
 	panic("not implemented") // TODO: Implement
 }
 
@@ -213,7 +267,12 @@ func (s *DiscordSessionMock) ChannelMessagesBulkDelete(channelID string, message
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) ChannelPermissionSet(channelID, targetID string, targetType discordgo.PermissionOverwriteType, allow, deny int64, options ...discordgo.RequestOption) (err error) {
+func (s *DiscordSessionMock) ChannelPermissionSet(
+	channelID, targetID string,
+	targetType discordgo.PermissionOverwriteType,
+	allow, deny int64,
+	options ...discordgo.RequestOption,
+) (err error) {
 	panic("not implemented") // TODO: Implement
 }
 
@@ -237,7 +296,13 @@ func (s *DiscordSessionMock) GuildBanDelete(guildID string, userID string, optio
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) GuildBans(guildID string, limit int, beforeID string, afterID string, options ...discordgo.RequestOption) (st []*discordgo.GuildBan, err error) {
+func (s *DiscordSessionMock) GuildBans(
+	guildID string,
+	limit int,
+	beforeID string,
+	afterID string,
+	options ...discordgo.RequestOption,
+) (st []*discordgo.GuildBan, err error) {
 	panic("not implemented") // TODO: Implement
 }
 
@@ -253,7 +318,12 @@ func (s *DiscordSessionMock) GuildMember(guildID string, userID string, options 
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) GuildMemberAdd(guildID string, userID string, data *discordgo.GuildMemberAddParams, options ...discordgo.RequestOption) (err error) {
+func (s *DiscordSessionMock) GuildMemberAdd(
+	guildID string,
+	userID string,
+	data *discordgo.GuildMemberAddParams,
+	options ...discordgo.RequestOption,
+) (err error) {
 	panic("not implemented") // TODO: Implement
 }
 
@@ -289,7 +359,12 @@ func (s *DiscordSessionMock) GuildRoleDelete(guildID string, roleID string, opti
 	panic("not implemented") // TODO: Implement
 }
 
-func (s *DiscordSessionMock) GuildRoleEdit(guildID string, roleID string, data *discordgo.RoleParams, options ...discordgo.RequestOption) (st *discordgo.Role, err error) {
+func (s *DiscordSessionMock) GuildRoleEdit(
+	guildID string,
+	roleID string,
+	data *discordgo.RoleParams,
+	options ...discordgo.RequestOption,
+) (st *discordgo.Role, err error) {
 	panic("not implemented") // TODO: Implement
 }
 

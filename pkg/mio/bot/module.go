@@ -275,6 +275,7 @@ func (m *ModuleBase) findCommandByTriggers(name string) (*ModuleCommand, error) 
 func (m *ModuleBase) Passives() map[string]*ModulePassive {
 	return m.passives
 }
+
 func (m *ModuleBase) RegisterPassives(passives ...*ModulePassive) error {
 	for _, pas := range passives {
 		if err := m.registerPassive(pas); err != nil {

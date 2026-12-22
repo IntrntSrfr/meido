@@ -364,7 +364,8 @@ func createHelpMenu(m *module, sess discord.DiscordSession, userID string) *disc
 		Embeds: []*discordgo.MessageEmbed{
 			builders.NewEmbedBuilder().
 				WithTitle("Meido Help").
-				WithDescription(fmt.Sprintf("Try slash commands first. Prefix commands are being phased out.\nSelect a module to see its commands.\n\nModules: %v", strings.Join(modNames, ", "))).
+				WithDescription("Try slash commands first. Prefix commands are being phased out.\n" +
+					"Select a module to see its commands.\n\nModules: " + strings.Join(modNames, ", ")).
 				WithThumbnail(sess.State().User.AvatarURL("256")).
 				WithOkColor().
 				Build(),
@@ -379,7 +380,11 @@ func createHelpMenu(m *module, sess discord.DiscordSession, userID string) *disc
 
 // createHelpModuleMenu creates a help menu with a select menu for selecting a command from a module.
 // It also includes a back button to go back to the module selection menu.
-func createHelpModuleMenu(m bot.Module, sess discord.DiscordSession, userID string) *discordgo.InteractionResponseData {
+func createHelpModuleMenu(
+	m bot.Module,
+	sess discord.DiscordSession,
+	userID string,
+) *discordgo.InteractionResponseData {
 	var (
 		options  = []discordgo.SelectMenuOption{}
 		cmdNames = []string{}
@@ -624,7 +629,10 @@ func newHelpCommand(m *module) *bot.ModuleCommand {
 func (m *module) helpCommand(msg *discord.DiscordMessage) {
 	embed := builders.NewEmbedBuilder().
 		WithOkColor().
-		WithFooter("Prefix commands are being phased out. Use /help instead.\nUse m?help [module] to see module commands.\nUse m?help [command] to see command info.\nArguments in [square brackets] are required, while arguments in <angle brackets> are optional.", "").
+		WithFooter("Prefix commands are being phased out. Use /help instead.\n"+
+			"Use m?help [module] to see module commands.\n"+
+			"Use m?help [command] to see command info.\n"+
+			"Arguments in [square brackets] are required, while arguments in <angle brackets> are optional.", "").
 		WithThumbnail(msg.Sess.State().User.AvatarURL("256"))
 
 	if len(msg.Args()) == 1 {

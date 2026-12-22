@@ -119,7 +119,6 @@ func statusLoop(m *Meido) func(s *discordgo.Session, r *discordgo.Ready) {
 				case 2:
 					name = "around with fish"
 					statusType = discordgo.ActivityTypeGame
-
 				}
 
 				_ = s.UpdateStatusComplex(discordgo.UpdateStatusData{

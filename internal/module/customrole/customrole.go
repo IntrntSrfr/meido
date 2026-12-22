@@ -252,7 +252,8 @@ func newListCustomRolesCommand(m *module) *bot.ModuleCommand {
 				m.roleError(msg, err)
 				return
 			}
-			_, _ = msg.ReplyComplex(builders.NewMessageSendBuilder().AddTextFile("roles.txt", report).Build())
+			_, _ = msg.ReplyComplex(builders.NewMessageSendBuilder().AddTextFile("roles.txt", report).
+				Build())
 		},
 	}
 }

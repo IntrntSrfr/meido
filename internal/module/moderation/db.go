@@ -44,7 +44,8 @@ func (db *WarnDB) GetGuildWarnsIfActive(guildID string) ([]*Warn, error) {
 }
 
 func (db *WarnDB) ClearActiveUserWarns(guildID, userID, clearedByID string) error {
-	_, err := db.Conn().Exec("UPDATE warn SET is_valid=false, cleared_by_id=$1, cleared_at=$2 WHERE guild_id=$3 AND user_id=$4 and is_valid",
+	_, err := db.Conn().Exec("UPDATE warn SET is_valid=false, cleared_by_id=$1, cleared_at=$2 "+
+		"WHERE guild_id=$3 AND user_id=$4 and is_valid",
 		clearedByID, time.Now(), guildID, userID)
 	return err
 }
@@ -57,13 +58,17 @@ func (db *WarnDB) GetGuildWarns(guildID string) ([]*Warn, error) {
 
 func (db *WarnDB) GetMemberWarns(guildID, userID string) ([]*Warn, error) {
 	var warns []*Warn
-	err := db.Conn().Select(&warns, "SELECT * FROM warn WHERE guild_id=$1 AND user_id=$2 ORDER BY given_at DESC", guildID, userID)
+	err := db.Conn().Select(&warns,
+		"SELECT * FROM warn WHERE guild_id=$1 AND user_id=$2 ORDER BY given_at DESC",
+		guildID, userID)
 	return warns, err
 }
 
 func (db *WarnDB) GetMemberWarnsIfActive(guildID, userID string) ([]*Warn, error) {
 	var warns []*Warn
-	err := db.Conn().Select(&warns, "SELECT * FROM warn WHERE guild_id=$1 AND user_id=$2 AND is_valid ORDER BY given_at DESC", guildID, userID)
+	err := db.Conn().Select(&warns,
+		"SELECT * FROM warn WHERE guild_id=$1 AND user_id=$2 AND is_valid ORDER BY given_at DESC",
+		guildID, userID)
 	return warns, err
 }
 

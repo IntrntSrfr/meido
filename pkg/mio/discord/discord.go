@@ -33,7 +33,12 @@ type DiscordSession interface {
 
 	AddHandler(handler interface{}) func()
 	AddHandlerOnce(handler interface{}) func()
-	ApplicationCommandBulkOverwrite(appID string, guildID string, commands []*discordgo.ApplicationCommand, options ...discordgo.RequestOption) (createdCommands []*discordgo.ApplicationCommand, err error)
+	ApplicationCommandBulkOverwrite(
+		appID string,
+		guildID string,
+		commands []*discordgo.ApplicationCommand,
+		options ...discordgo.RequestOption,
+	) (createdCommands []*discordgo.ApplicationCommand, err error)
 	Channel(channelID string, options ...discordgo.RequestOption) (st *discordgo.Channel, err error)
 	ChannelFileSend(channelID, name string, r io.Reader, options ...discordgo.RequestOption) (*discordgo.Message, error)
 	ChannelMessageDelete(channelID string, messageID string, options ...discordgo.RequestOption) (err error)
@@ -45,13 +50,40 @@ type DiscordSession interface {
 	ChannelMessageSend(channelID string, content string, options ...discordgo.RequestOption) (*discordgo.Message, error)
 	ChannelMessageSendComplex(channelID string, data *discordgo.MessageSend, options ...discordgo.RequestOption) (st *discordgo.Message, err error)
 	ChannelMessageSendEmbed(channelID string, embed *discordgo.MessageEmbed, options ...discordgo.RequestOption) (*discordgo.Message, error)
-	ChannelMessageSendEmbedReply(channelID string, embed *discordgo.MessageEmbed, reference *discordgo.MessageReference, options ...discordgo.RequestOption) (*discordgo.Message, error)
+	ChannelMessageSendEmbedReply(
+		channelID string,
+		embed *discordgo.MessageEmbed,
+		reference *discordgo.MessageReference,
+		options ...discordgo.RequestOption,
+	) (*discordgo.Message, error)
 	ChannelMessageSendEmbeds(channelID string, embeds []*discordgo.MessageEmbed, options ...discordgo.RequestOption) (*discordgo.Message, error)
-	ChannelMessageSendEmbedsReply(channelID string, embeds []*discordgo.MessageEmbed, reference *discordgo.MessageReference, options ...discordgo.RequestOption) (*discordgo.Message, error)
-	ChannelMessageSendReply(channelID string, content string, reference *discordgo.MessageReference, options ...discordgo.RequestOption) (*discordgo.Message, error)
-	ChannelMessages(channelID string, limit int, beforeID string, afterID string, aroundID string, options ...discordgo.RequestOption) (st []*discordgo.Message, err error)
+	ChannelMessageSendEmbedsReply(
+		channelID string,
+		embeds []*discordgo.MessageEmbed,
+		reference *discordgo.MessageReference,
+		options ...discordgo.RequestOption,
+	) (*discordgo.Message, error)
+	ChannelMessageSendReply(
+		channelID string,
+		content string,
+		reference *discordgo.MessageReference,
+		options ...discordgo.RequestOption,
+	) (*discordgo.Message, error)
+	ChannelMessages(
+		channelID string,
+		limit int,
+		beforeID string,
+		afterID string,
+		aroundID string,
+		options ...discordgo.RequestOption,
+	) (st []*discordgo.Message, err error)
 	ChannelMessagesBulkDelete(channelID string, messages []string, options ...discordgo.RequestOption) (err error)
-	ChannelPermissionSet(channelID, targetID string, targetType discordgo.PermissionOverwriteType, allow, deny int64, options ...discordgo.RequestOption) (err error)
+	ChannelPermissionSet(
+		channelID, targetID string,
+		targetType discordgo.PermissionOverwriteType,
+		allow, deny int64,
+		options ...discordgo.RequestOption,
+	) (err error)
 	ChannelTyping(channelID string, options ...discordgo.RequestOption) (err error)
 	Guild(guildID string, options ...discordgo.RequestOption) (st *discordgo.Guild, err error)
 	GuildBanCreate(guildID string, userID string, days int, options ...discordgo.RequestOption) (err error)
@@ -92,6 +124,7 @@ type SessionWrapper struct {
 func (s *SessionWrapper) ShardID() int {
 	return s.Session.ShardID
 }
+
 func (s *SessionWrapper) State() *discordgo.State {
 	return s.Session.State
 }
@@ -341,8 +374,10 @@ func (d *Discord) HasPermissions(channelID, userID string, perm int64) (bool, er
 // RoleByPos is used to sort discordgo.Roles so that it accurately represents how the hierarchy looks.
 type RoleByPos []*discordgo.Role
 
-func (a RoleByPos) Len() int           { return len(a) }
-func (a RoleByPos) Swap(i, j int)      { a[i], a[j] = a[j], a[i] }
+func (a RoleByPos) Len() int { return len(a) }
+
+func (a RoleByPos) Swap(i, j int) { a[i], a[j] = a[j], a[i] }
+
 func (a RoleByPos) Less(i, j int) bool { return a[i].Position > a[j].Position }
 
 // AddEventHandler adds an event handler to each discord session the bot holds

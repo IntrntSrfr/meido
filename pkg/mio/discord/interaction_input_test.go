@@ -12,19 +12,71 @@ func TestLocalOptionsAndResolvedEntities(t *testing.T) {
 	role := &discordgo.Role{ID: "r"}
 	channel := &discordgo.Channel{ID: "c"}
 	attachment := &discordgo.MessageAttachment{ID: "a"}
-	command := &DiscordApplicationCommand{Data: discordgo.ApplicationCommandInteractionData{Name: "permissions",
-		Resolved: &discordgo.ApplicationCommandInteractionDataResolved{Users: map[string]*discordgo.User{"u": user}, Roles: map[string]*discordgo.Role{"r": role}, Channels: map[string]*discordgo.Channel{"c": channel}, Attachments: map[string]*discordgo.MessageAttachment{"a": attachment}},
-		Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "user", Type: discordgo.ApplicationCommandOptionSubCommandGroup, Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "get", Type: discordgo.ApplicationCommandOptionSubCommand, Options: []*discordgo.ApplicationCommandInteractionDataOption{
-			{Name: "target", Type: discordgo.ApplicationCommandOptionUser, Value: "u"},
-			{Name: "role", Type: discordgo.ApplicationCommandOptionRole, Value: "r"},
-			{Name: "channel", Type: discordgo.ApplicationCommandOptionChannel, Value: "c"},
-			{Name: "file", Type: discordgo.ApplicationCommandOptionAttachment, Value: "a"},
-			{Name: "text", Type: discordgo.ApplicationCommandOptionString, Value: "hello"},
-			{Name: "count", Type: discordgo.ApplicationCommandOptionInteger, Value: float64(3)},
-			{Name: "ratio", Type: discordgo.ApplicationCommandOptionNumber, Value: 1.5},
-			{Name: "flag", Type: discordgo.ApplicationCommandOptionBoolean, Value: true},
-		}}}}},
-	}}
+	command := &DiscordApplicationCommand{
+		Data: discordgo.ApplicationCommandInteractionData{
+			Name: "permissions",
+			Resolved: &discordgo.ApplicationCommandInteractionDataResolved{
+				Users:       map[string]*discordgo.User{"u": user},
+				Roles:       map[string]*discordgo.Role{"r": role},
+				Channels:    map[string]*discordgo.Channel{"c": channel},
+				Attachments: map[string]*discordgo.MessageAttachment{"a": attachment},
+			},
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+				{
+					Name: "user",
+					Type: discordgo.ApplicationCommandOptionSubCommandGroup,
+					Options: []*discordgo.ApplicationCommandInteractionDataOption{
+						{
+							Name: "get",
+							Type: discordgo.ApplicationCommandOptionSubCommand,
+							Options: []*discordgo.ApplicationCommandInteractionDataOption{
+								{
+									Name:  "target",
+									Type:  discordgo.ApplicationCommandOptionUser,
+									Value: "u",
+								},
+								{
+									Name:  "role",
+									Type:  discordgo.ApplicationCommandOptionRole,
+									Value: "r",
+								},
+								{
+									Name:  "channel",
+									Type:  discordgo.ApplicationCommandOptionChannel,
+									Value: "c",
+								},
+								{
+									Name:  "file",
+									Type:  discordgo.ApplicationCommandOptionAttachment,
+									Value: "a",
+								},
+								{
+									Name:  "text",
+									Type:  discordgo.ApplicationCommandOptionString,
+									Value: "hello",
+								},
+								{
+									Name:  "count",
+									Type:  discordgo.ApplicationCommandOptionInteger,
+									Value: float64(3),
+								},
+								{
+									Name:  "ratio",
+									Type:  discordgo.ApplicationCommandOptionNumber,
+									Value: 1.5,
+								},
+								{
+									Name:  "flag",
+									Type:  discordgo.ApplicationCommandOptionBoolean,
+									Value: true,
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
 	require.Equal(t, "permissions:user:get", command.CommandPath())
 	require.False(t, command.HasOption("user:get:target"))
 	gotUser, err := command.OptionUser("target")
@@ -67,10 +119,21 @@ func TestLocalOptionsAndResolvedEntities(t *testing.T) {
 	_, err = command.OptionString("text")
 	require.Error(t, err)
 }
+
 func TestModalTextAndParams(t *testing.T) {
-	it := &DiscordModalSubmit{RouteParams: RouteParams{"page": "12"}, Data: discordgo.ModalSubmitInteractionData{Components: []discordgo.MessageComponent{
-		&discordgo.ActionsRow{Components: []discordgo.MessageComponent{&discordgo.TextInput{CustomID: "body", Value: "hello"}, discordgo.TextInput{CustomID: "empty", Value: " "}}},
-	}}}
+	it := &DiscordModalSubmit{
+		RouteParams: RouteParams{"page": "12"},
+		Data: discordgo.ModalSubmitInteractionData{
+			Components: []discordgo.MessageComponent{
+				&discordgo.ActionsRow{
+					Components: []discordgo.MessageComponent{
+						&discordgo.TextInput{CustomID: "body", Value: "hello"},
+						discordgo.TextInput{CustomID: "empty", Value: " "},
+					},
+				},
+			},
+		},
+	}
 	text, err := it.RequiredText("body")
 	require.NoError(t, err)
 	require.Equal(t, "hello", text)
@@ -90,9 +153,17 @@ func TestModalTextAndParams(t *testing.T) {
 	_, err = it.Text("body")
 	require.Error(t, err)
 }
+
 func TestAutocompleteSuggestionLimit(t *testing.T) {
 	base, s := responseFixture(discordgo.InteractionApplicationCommandAutocomplete)
-	it := &DiscordAutocomplete{DiscordApplicationCommand: &DiscordApplicationCommand{DiscordInteraction: base, Data: discordgo.ApplicationCommandInteractionData{Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "query", Value: "he", Focused: true}}}}}
+	it := &DiscordAutocomplete{
+		DiscordApplicationCommand: &DiscordApplicationCommand{
+			DiscordInteraction: base,
+			Data: discordgo.ApplicationCommandInteractionData{
+				Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "query", Value: "he", Focused: true}},
+			},
+		},
+	}
 	require.Equal(t, "he", it.FocusedValue())
 	require.NoError(t, it.SuggestStrings(make([]string, 30)...))
 	require.Len(t, s.InteractionCalls()[0].Response.Data.Choices, 25)
@@ -110,7 +181,13 @@ func TestOptionMember(t *testing.T) {
 		DiscordInteraction: &DiscordInteraction{Interaction: &discordgo.Interaction{GuildID: "g"}},
 		Data: discordgo.ApplicationCommandInteractionData{
 			Resolved: resolved,
-			Options:  []*discordgo.ApplicationCommandInteractionDataOption{{Name: "target", Type: discordgo.ApplicationCommandOptionUser, Value: "u"}},
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+				{
+					Name:  "target",
+					Type:  discordgo.ApplicationCommandOptionUser,
+					Value: "u",
+				},
+			},
 		},
 	}
 	member, err := cmd.OptionMember("target")

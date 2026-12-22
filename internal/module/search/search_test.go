@@ -20,16 +20,33 @@ func imageFixture() (*module, *service.ImageSearch, *mocks.DiscordSessionMock) {
 	cfg := utils.NewConfig()
 	cfg.Set("shards", 1)
 	session := mocks.NewDiscordSession("", 1)
-	b := bot.NewBotBuilder(cfg).WithLogger(mio.NewDiscardLogger()).WithDiscord(discord.NewTestDiscord(cfg, session, mio.NewDiscardLogger())).Build()
+	b := bot.NewBotBuilder(cfg).
+		WithLogger(mio.NewDiscardLogger()).
+		WithDiscord(discord.NewTestDiscord(cfg, session, mio.NewDiscardLogger())).
+		Build()
 	m := New(b, mio.NewDiscardLogger()).(*module)
-	search := service.NewImageSearch("owner", "results", nil, []string{"one", "two"}, "image_search:next:token", "image_search:prev:token", "image_search:stop:token")
+	search := service.NewImageSearch("owner", "results", nil, []string{"one", "two"},
+		"image_search:next:token", "image_search:prev:token", "image_search:stop:token")
 	m.imageCache.Set(search)
 	return m, search, session
 }
+
 func imageInteraction(session *mocks.DiscordSessionMock, user, id string) *discord.DiscordMessageComponent {
 	data := discordgo.MessageComponentInteractionData{CustomID: id}
-	return &discord.DiscordMessageComponent{DiscordInteraction: &discord.DiscordInteraction{Sess: session, Interaction: &discordgo.Interaction{Type: discordgo.InteractionMessageComponent, User: &discordgo.User{ID: user}, Message: &discordgo.Message{ID: "results"}, Data: data}}, Data: data}
+	return &discord.DiscordMessageComponent{
+		DiscordInteraction: &discord.DiscordInteraction{
+			Sess: session,
+			Interaction: &discordgo.Interaction{
+				Type:    discordgo.InteractionMessageComponent,
+				User:    &discordgo.User{ID: user},
+				Message: &discordgo.Message{ID: "results"},
+				Data:    data,
+			},
+		},
+		Data: data,
+	}
 }
+
 func TestImageButtonsDeliverAndAcknowledge(t *testing.T) {
 	for _, action := range []string{"next", "prev", "stop"} {
 		t.Run(action, func(t *testing.T) {
@@ -55,6 +72,7 @@ func TestImageButtonsDeliverAndAcknowledge(t *testing.T) {
 		})
 	}
 }
+
 func TestImageButtonsRejectOtherUsersAndExpiredSearches(t *testing.T) {
 	m, search, s := imageFixture()
 	handler := newImageComponentHandler(m)
@@ -65,6 +83,7 @@ func TestImageButtonsRejectOtherUsersAndExpiredSearches(t *testing.T) {
 	require.ErrorContains(t, handler.Handle(imageInteraction(s, "owner", search.NextID)), "no longer available")
 	require.Empty(t, s.InteractionCalls())
 }
+
 func TestImageExpiryReleasesPendingClick(t *testing.T) {
 	m, search, s := imageFixture()
 	result := make(chan error, 1)
@@ -81,6 +100,7 @@ func TestImageExpiryReleasesPendingClick(t *testing.T) {
 	require.Len(t, calls, 2)
 	require.Equal(t, discordgo.MessageFlagsEphemeral, calls[1].Followup.Flags)
 }
+
 func TestImageClickCancellation(t *testing.T) {
 	m, search, s := imageFixture()
 	it := imageInteraction(s, "owner", search.NextID)
@@ -99,6 +119,7 @@ type stubSearch struct{ *service.Service }
 func (stubSearch) SearchGoogleImages(query string) ([]string, error) {
 	return []string{"one", "two"}, nil
 }
+
 func (stubSearch) SearchYoutube(query string) ([]string, error) { return []string{"video"}, nil }
 
 func TestSearchSlash(t *testing.T) {
@@ -108,8 +129,23 @@ func TestSearchSlash(t *testing.T) {
 			m.search = stubSearch{}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			it := &discord.DiscordApplicationCommand{DiscordInteraction: &discord.DiscordInteraction{Sess: s, Interaction: &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, User: &discordgo.User{ID: "owner"}}}, Data: discordgo.ApplicationCommandInteractionData{
-				Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "query", Type: discordgo.ApplicationCommandOptionString, Value: "cats"}}}}
+			it := &discord.DiscordApplicationCommand{
+				DiscordInteraction: &discord.DiscordInteraction{
+					Sess: s,
+					Interaction: &discordgo.Interaction{
+						Type: discordgo.InteractionApplicationCommand,
+						User: &discordgo.User{ID: "owner"},
+					},
+				},
+				Data: discordgo.ApplicationCommandInteractionData{
+					Options: []*discordgo.ApplicationCommandInteractionDataOption{
+						{
+							Name:  "query",
+							Type:  discordgo.ApplicationCommandOptionString,
+							Value: "cats",
+						},
+					}},
+			}
 			it.WithContext(ctx)
 			cmd := searchSlash(m, name)
 			if name == "youtube" {
@@ -137,7 +173,10 @@ func TestSearchSlash(t *testing.T) {
 }
 
 func TestPrefixNoticePersistsThroughPagination(t *testing.T) {
-	embed := iutils.PrefixNotice(&discordgo.MessageEmbed{Footer: &discordgo.MessageEmbedFooter{Text: "Image [ 1 / 2 ]"}, Image: &discordgo.MessageEmbedImage{URL: "one"}}, "image")
+	embed := iutils.PrefixNotice(&discordgo.MessageEmbed{
+		Footer: &discordgo.MessageEmbedFooter{Text: "Image [ 1 / 2 ]"},
+		Image:  &discordgo.MessageEmbedImage{URL: "one"},
+	}, "image")
 	search := service.NewImageSearch("owner", "response", embed, []string{"one", "two"}, "next", "prev", "stop")
 	page := search.UpdateEmbed(1)
 	require.Contains(t, page.Footer.Text, "Image [ 2 / 2 ]\n")

@@ -14,11 +14,13 @@ import (
 
 func newModerationSettingsCommand(m *module) *bot.ModuleCommand {
 	return &bot.ModuleCommand{
-		Mod:              m,
-		Name:             "moderationsettings",
-		Description:      "Moderation settings:\n- Toggle warn system [enable / disable]\n- Set max warns [0 - 10]\n- Set warn duration [0 (forever) - 365]",
-		Triggers:         []string{"m?settings moderation"},
-		Usage:            "m?settings moderation warns [enable / disable]\nm?settings moderation maxwarns [0 - 10]\nm?settings moderation warnduration [0 - 365]",
+		Mod:         m,
+		Name:        "moderationsettings",
+		Description: "View or change warning settings.",
+		Triggers:    []string{"m?settings moderation"},
+		Usage: "m?settings moderation warns [enable / disable]\n" +
+			"m?settings moderation maxwarns [0 - 10]\n" +
+			"m?settings moderation warnduration [0 - 365]",
 		Cooldown:         time.Second * 2,
 		CooldownScope:    bot.CooldownScopeChannel,
 		RequiredPerms:    discordgo.PermissionAdministrator,

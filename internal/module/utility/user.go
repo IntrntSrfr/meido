@@ -251,7 +251,8 @@ func newUserInfoUserCommand(m *module) *bot.ModuleApplicationCommand {
 			AddField("Creation date", fmt.Sprintf("<t:%v:R>", utils.IDToTimestamp(targetUser.ID).Unix()), false)
 
 		if targetMember != nil {
-			embed.AddField("Join date", fmt.Sprintf("<t:%v:R>", targetMember.JoinedAt.Unix()), false).AddField("Roles", fmt.Sprint(len(targetMember.Roles)), true)
+			embed.AddField("Join date", fmt.Sprintf("<t:%v:R>", targetMember.JoinedAt.Unix()), false).
+				AddField("Roles", fmt.Sprint(len(targetMember.Roles)), true)
 
 			nick := targetMember.Nick
 			if nick != "" {

@@ -15,6 +15,7 @@ func (d *Discord) cachedMember(guildID, userID string, requireUpdates bool) (*di
 	if guildID == "" || userID == "" {
 		return nil, ErrMissingArgs
 	}
+
 	for _, sess := range d.Sessions {
 		if requireUpdates {
 			s := sess.Real()
@@ -22,10 +23,12 @@ func (d *Discord) cachedMember(guildID, userID string, requireUpdates bool) (*di
 				continue
 			}
 		}
+
 		if m, err := sess.State().Member(guildID, userID); err == nil {
 			return m, nil
 		}
 	}
+
 	return nil, discordgo.ErrStateNotFound
 }
 
@@ -34,6 +37,7 @@ func (d *Discord) FetchMember(guildID, userID string, options ...discordgo.Reque
 	if guildID == "" || userID == "" {
 		return nil, ErrMissingArgs
 	}
+
 	return d.Sess.GuildMember(guildID, userID, options...)
 }
 
@@ -42,6 +46,7 @@ func (d *Discord) Member(guildID, userID string) (*discordgo.Member, error) {
 	if member, err := d.cachedMember(guildID, userID, true); err == nil {
 		return member, nil
 	}
+
 	return d.FetchMember(guildID, userID)
 }
 
@@ -51,40 +56,50 @@ func (d *Discord) memberRoles(gid string, member *discordgo.Member) (*discordgo.
 	if gid == "" || member == nil || (member.GuildID != "" && member.GuildID != gid) {
 		return nil, nil, ErrMissingArgs
 	}
+
 	for _, sess := range d.Sessions {
 		state := sess.State()
 		guild, err := state.Guild(gid)
 		if err != nil {
 			continue
 		}
+
 		state.RLock()
 		defer state.RUnlock()
 		if !state.TrackRoles {
 			return nil, nil, fmt.Errorf("guild %s: role tracking disabled", gid)
 		}
+
 		pending := make(map[string]bool, len(member.Roles))
 		for _, id := range member.Roles {
 			pending[id] = true
 		}
+
 		var top, colored *discordgo.Role
+
 		for _, role := range guild.Roles {
 			// The implicit @everyone role has the guild's ID.
 			if role == nil || (role.ID != gid && !pending[role.ID]) {
 				continue
 			}
+
 			delete(pending, role.ID)
 			if top == nil || role.Position > top.Position {
 				top = role
 			}
+
 			if role.Color != 0 && (colored == nil || role.Position > colored.Position) {
 				colored = role
 			}
 		}
+
 		if top == nil || len(pending) != 0 {
 			return nil, nil, fmt.Errorf("guild %s: incomplete role data: %w", gid, discordgo.ErrStateNotFound)
 		}
+
 		return top, colored, nil
 	}
+
 	return nil, nil, discordgo.ErrStateNotFound
 }
 
@@ -100,6 +115,7 @@ func (d *Discord) MemberHighestRolePosition(gid string, member *discordgo.Member
 	if err != nil {
 		return -1, err
 	}
+
 	return role.Position, nil
 }
 
@@ -109,6 +125,7 @@ func (d *Discord) MemberHighestColor(gid string, member *discordgo.Member) (int,
 	if err != nil || colored == nil {
 		return 0, err
 	}
+
 	return colored.Color, nil
 }
 
@@ -118,6 +135,7 @@ func (d *Discord) HighestRole(gid, uid string) *discordgo.Role {
 	if err != nil {
 		return nil
 	}
+
 	role, _ := d.MemberHighestRole(gid, member)
 	return role
 }
@@ -128,6 +146,7 @@ func (d *Discord) HighestRolePosition(gid, uid string) int {
 	if role == nil {
 		return -1
 	}
+
 	return role.Position
 }
 
@@ -137,6 +156,7 @@ func (d *Discord) HighestColor(gid, uid string) int {
 	if err != nil {
 		return 0
 	}
+
 	color, _ := d.MemberHighestColor(gid, member)
 	return color
 }
@@ -146,22 +166,27 @@ func (d *Discord) TargetRoleIsLowest(gid string, actor, targetMember *discordgo.
 	if targetMember == nil || targetMember.User == nil || d.BotUser() == nil || actor == nil {
 		return false
 	}
+
 	guild, err := d.Guild(gid)
 	if err != nil || guild.OwnerID == targetMember.User.ID {
 		return false
 	}
+
 	target, err := d.MemberHighestRolePosition(gid, targetMember)
 	if err != nil {
 		return false
 	}
+
 	author, err := d.MemberHighestRolePosition(gid, actor)
 	if err != nil || author <= target {
 		return false
 	}
+
 	bot, err := d.Member(gid, d.BotUser().ID)
 	if err != nil {
 		return false
 	}
+
 	position, err := d.MemberHighestRolePosition(gid, bot)
 	return err == nil && position > target
 }

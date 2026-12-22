@@ -38,18 +38,38 @@ func TestBanRequiresVerifiedMembership(t *testing.T) {
 		err         error
 		wantAttempt bool
 	}{
-		{"confirmed non-member", &discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: discordgo.ErrCodeUnknownMember}}, true},
+		{
+			"confirmed non-member",
+			&discordgo.RESTError{
+				Message: &discordgo.APIErrorMessage{Code: discordgo.ErrCodeUnknownMember},
+			},
+			true,
+		},
 		{"missing role state", nil, false},
 		{"unavailable", errors.New("timeout"), false},
 		{"unknown response", &discordgo.RESTError{}, false},
-		{"missing access", &discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: 50001}}, false},
+		{
+			"missing access",
+			&discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: 50001}},
+			false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &banSession{DiscordSessionMock: mocks.NewDiscordSession("", 1), lookupErr: tc.err}
+			s := &banSession{
+				DiscordSessionMock: mocks.NewDiscordSession("", 1),
+				lookupErr:          tc.err,
+			}
 			s.State().User = &discordgo.User{ID: "bot"}
-			msg := &discord.DiscordMessage{Sess: s, Discord: discord.NewTestDiscord(nil, s, nil), Message: &discordgo.Message{
-				Content: "m?ban 123", GuildID: "g", Author: &discordgo.User{ID: "author"}, Member: &discordgo.Member{},
-			}}
+			msg := &discord.DiscordMessage{
+				Sess:    s,
+				Discord: discord.NewTestDiscord(nil, s, nil),
+				Message: &discordgo.Message{
+					Content: "m?ban 123",
+					GuildID: "g",
+					Author:  &discordgo.User{ID: "author"},
+					Member:  &discordgo.Member{},
+				},
+			}
 			new(module).banCommand(msg)
 			require.Equal(t, tc.wantAttempt, s.attempted)
 		})
@@ -63,7 +83,11 @@ type massBanSession struct {
 	days   int
 }
 
-func (s *massBanSession) GuildBanCreateWithReason(gid, uid, reason string, days int, _ ...discordgo.RequestOption) error {
+func (s *massBanSession) GuildBanCreateWithReason(
+	gid, uid, reason string,
+	days int,
+	_ ...discordgo.RequestOption,
+) error {
 	s.banned = append(s.banned, uid)
 	s.reason, s.days = reason, days
 	if uid == "456" {
@@ -73,14 +97,37 @@ func (s *massBanSession) GuildBanCreateWithReason(gid, uid, reason string, days 
 }
 
 func TestHackbanIDs(t *testing.T) {
-	s := &massBanSession{banSession: &banSession{DiscordSessionMock: mocks.NewDiscordSession("", 1), lookupErr: &discordgo.RESTError{Message: &discordgo.APIErrorMessage{Code: discordgo.ErrCodeUnknownMember}}}}
+	s := &massBanSession{
+		banSession: &banSession{
+			DiscordSessionMock: mocks.NewDiscordSession("", 1),
+			lookupErr: &discordgo.RESTError{
+				Message: &discordgo.APIErrorMessage{Code: discordgo.ErrCodeUnknownMember},
+			},
+		},
+	}
 	s.State().User = &discordgo.User{ID: "1"}
 	d := discord.NewTestDiscord(nil, s, nil)
 	actor := &discordgo.Member{User: &discordgo.User{ID: "2", Username: "mod"}}
 	cmd := hackbanSlash(new(module))
 	it := &discord.DiscordApplicationCommand{
-		DiscordInteraction: &discord.DiscordInteraction{Discord: d, Sess: s, Interaction: &discordgo.Interaction{Type: discordgo.InteractionApplicationCommand, GuildID: "g", Member: actor}},
-		Data:               discordgo.ApplicationCommandInteractionData{Options: []*discordgo.ApplicationCommandInteractionDataOption{{Name: "ids", Type: discordgo.ApplicationCommandOptionString, Value: "123 456 123\ninvalid 1 2"}}},
+		DiscordInteraction: &discord.DiscordInteraction{
+			Discord: d,
+			Sess:    s,
+			Interaction: &discordgo.Interaction{
+				Type:    discordgo.InteractionApplicationCommand,
+				GuildID: "g",
+				Member:  actor,
+			},
+		},
+		Data: discordgo.ApplicationCommandInteractionData{
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+				{
+					Name:  "ids",
+					Type:  discordgo.ApplicationCommandOptionString,
+					Value: "123 456 123\ninvalid 1 2",
+				},
+			},
+		},
 	}
 	require.NoError(t, cmd.Handle(it))
 	require.Equal(t, []string{"123", "456"}, s.banned)
@@ -91,7 +138,12 @@ func TestHackbanIDs(t *testing.T) {
 }
 
 func TestMassBanRejectsUnverifiedMember(t *testing.T) {
-	s := &massBanSession{banSession: &banSession{DiscordSessionMock: mocks.NewDiscordSession("", 1), lookupErr: errors.New("network failure")}}
+	s := &massBanSession{
+		banSession: &banSession{
+			DiscordSessionMock: mocks.NewDiscordSession("", 1),
+			lookupErr:          errors.New("network failure"),
+		},
+	}
 	s.State().User = &discordgo.User{ID: "1"}
 	d := discord.NewTestDiscord(nil, s, nil)
 	author := &discordgo.User{ID: "2"}

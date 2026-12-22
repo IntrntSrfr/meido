@@ -88,7 +88,8 @@ func TestBot_Run(t *testing.T) {
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
 		mod := NewTestModule(bot, "test", mio.NewDiscardLogger())
-		mod.RegisterApplicationCommands(NewSlashCommand(mod, "fishing").Handle(func(*discord.DiscordApplicationCommand) error { return nil }).Build())
+		mod.RegisterApplicationCommands(NewSlashCommand(mod, "fishing").Handle(func(*discord.DiscordApplicationCommand) error { return nil }).
+			Build())
 		bot.RegisterModule(mod)
 
 		bot.Run(ctx)
@@ -110,7 +111,8 @@ func TestBot_Run(t *testing.T) {
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
 		mod := NewTestModule(bot, "test", mio.NewDiscardLogger())
-		mod.RegisterApplicationCommands(NewSlashCommand(mod, "Fishing").Handle(func(*discord.DiscordApplicationCommand) error { return nil }).Build())
+		mod.RegisterApplicationCommands(NewSlashCommand(mod, "Fishing").Handle(func(*discord.DiscordApplicationCommand) error { return nil }).
+			Build())
 		bot.RegisterModule(mod)
 
 		err := bot.Run(ctx)

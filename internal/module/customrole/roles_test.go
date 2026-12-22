@@ -22,15 +22,19 @@ func (s *roleStore) GetCustomRole(gid, uid string) (*CustomRole, error) {
 	if s.row == nil || s.row.UserID != uid || s.row.GuildID != gid {
 		return nil, sql.ErrNoRows
 	}
+
 	row := *s.row
 	return &row, nil
 }
+
 func (s *roleStore) CreateCustomRole(gid, uid, rid string) error {
 	s.row = &CustomRole{UID: 1, GuildID: gid, UserID: uid, RoleID: rid}
 	return nil
 }
+
 func (s *roleStore) UpdateCustomRole(row *CustomRole) error { s.row = row; return nil }
-func (s *roleStore) DeleteCustomRole(uid int) error         { s.row = nil; return nil }
+
+func (s *roleStore) DeleteCustomRole(uid int) error { s.row = nil; return nil }
 
 type roleSession struct {
 	*mocks.DiscordSessionMock
@@ -40,7 +44,12 @@ type roleSession struct {
 func (s *roleSession) GuildMember(gid, uid string, _ ...discordgo.RequestOption) (*discordgo.Member, error) {
 	return &discordgo.Member{GuildID: gid, User: s.State().User, Roles: []string{"bot-role"}}, nil
 }
-func (s *roleSession) GuildRoleEdit(gid, rid string, data *discordgo.RoleParams, _ ...discordgo.RequestOption) (*discordgo.Role, error) {
+
+func (s *roleSession) GuildRoleEdit(
+	gid, rid string,
+	data *discordgo.RoleParams,
+	_ ...discordgo.RequestOption,
+) (*discordgo.Role, error) {
 	s.edits = append(s.edits, data)
 	return &discordgo.Role{ID: rid}, nil
 }
@@ -50,8 +59,14 @@ func TestRoleLifecycleWithoutMemberCache(t *testing.T) {
 	s.State().User = &discordgo.User{ID: "bot"}
 	s.State().TrackMembers = false
 	role := &discordgo.Role{ID: "r", Name: "Blue", Position: 2}
-	require.NoError(t, s.State().GuildAdd(&discordgo.Guild{ID: "g", Roles: []*discordgo.Role{role, {ID: "bot-role", Position: 3}}}))
-	b := bot.NewBotBuilder(test.NewTestConfig()).WithDiscord(discord.NewTestDiscord(nil, s, nil)).WithLogger(mio.NewDiscardLogger()).Build()
+	require.NoError(t, s.State().GuildAdd(&discordgo.Guild{
+		ID:    "g",
+		Roles: []*discordgo.Role{role, {ID: "bot-role", Position: 3}},
+	}))
+	b := bot.NewBotBuilder(test.NewTestConfig()).
+		WithDiscord(discord.NewTestDiscord(nil, s, nil)).
+		WithLogger(mio.NewDiscardLogger()).
+		Build()
 	m := New(b, nil, mio.NewDiscardLogger()).(*module)
 	db := &roleStore{}
 	m.db = db
@@ -60,12 +75,15 @@ func TestRoleLifecycleWithoutMemberCache(t *testing.T) {
 	require.NoError(t, m.bind("g", user, &discordgo.Role{ID: "old"}))
 	require.NoError(t, m.bind("g", user, role))
 	require.Equal(t, "r", db.row.RoleID)
+
 	embed, err := m.myRole("g", other, user, "view", "")
 	require.NoError(t, err)
 	require.Equal(t, "Blue", embed.Fields[0].Value)
 	require.Nil(t, embed.Footer)
+
 	_, err = m.myRole("g", other, user, "name", "forbidden")
 	require.Error(t, err)
+
 	_, err = m.myRole("g", user, nil, "color", "invalid")
 	require.Error(t, err)
 	require.Empty(t, s.edits)
