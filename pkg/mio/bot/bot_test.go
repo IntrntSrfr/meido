@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,23 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio/discord/mocks"
 	"github.com/intrntsrfr/meido/pkg/mio/test"
 )
+
+type testLogBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *testLogBuffer) Write(data []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(data)
+}
+
+func (b *testLogBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 func TestBot_IsOwner(t *testing.T) {
 	conf := test.NewTestConfig()
@@ -62,7 +80,7 @@ func TestBot_Run(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		var buf bytes.Buffer
+		var buf testLogBuffer
 		bot := NewBotBuilder(test.NewTestConfig()).
 			WithLogger(mio.NewLogger(&buf)).
 			Build()
@@ -85,9 +103,8 @@ func TestBot_Run(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		var buf bytes.Buffer
 		bot := NewBotBuilder(test.NewTestConfig()).
-			WithLogger(mio.NewLogger(&buf)).
+			WithLogger(mio.NewDiscardLogger()).
 			Build()
 		sessionMock := mocks.NewDiscordSession("test", 1)
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)

@@ -1,6 +1,7 @@
 package moderation
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -155,17 +156,20 @@ func (m *module) banCommand(msg *discord.DiscordMessage) {
 		}
 	}
 
-	topUserRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Message.Author.ID)
-	topTargetRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, targetUser.ID)
-	topBotRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Sess.State().User.ID)
-
-	if topUserRole <= topTargetRole || topBotRole <= topTargetRole {
+	targetMember, err := msg.Discord.FetchMember(msg.GuildID(), targetUser.ID)
+	if err != nil {
+		// A ban by ID is also valid for a confirmed non-member.
+		var restErr *discordgo.RESTError
+		if !errors.As(err, &restErr) || restErr.Message == nil || restErr.Message.Code != discordgo.ErrCodeUnknownMember {
+			_, _ = msg.Reply("I couldn't verify that user's membership.")
+			return
+		}
+	} else if !msg.TargetRoleIsLowest(targetMember) {
 		_, _ = msg.Reply("no (you can only ban users who are below you and me in the role hierarchy)")
 		return
 	}
 
-	// if user is in the server
-	if topTargetRole > 0 {
+	if targetMember != nil {
 		userChannel, userChErr := msg.Discord.Sess.UserChannelCreate(targetUser.ID)
 		if userChErr == nil {
 			g, err := msg.Discord.Guild(msg.Message.GuildID)
@@ -338,11 +342,7 @@ func (m *module) kickCommand(msg *discord.DiscordMessage) {
 		reason = strings.Join(msg.RawArgs()[2:], " ")
 	}
 
-	topUserRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Message.Author.ID)
-	topTargetRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, targetUser.User.ID)
-	topBotRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Sess.State().User.ID)
-
-	if topUserRole <= topTargetRole || topBotRole <= topTargetRole {
+	if !msg.TargetRoleIsLowest(targetUser) {
 		_, _ = msg.Reply("no (you can only kick users who are below you and me in the role hierarchy)")
 		return
 	}

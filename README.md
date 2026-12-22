@@ -75,3 +75,38 @@ is enabled. Without that intent, cached member lists and statistics may be incom
 Features that read ordinary guild message content must explicitly enable Message
 Content. Privileged intents must also be enabled for the application in the
 [Discord Developer Portal](https://docs.discord.com/developers/events/gateway#privileged-intents).
+
+### Member lookups and caching
+
+For an interaction bot that needs guild roles and channels, use the following
+settings before connecting.
+
+```go
+b := bot.NewBotBuilder(config).
+    WithDefaultHandlers().
+    WithIntents(discordgo.IntentsGuilds).
+    WithCacheConfig(discord.CacheConfig{TrackRoles: true, TrackChannels: true}).
+    WithMemberChunking(false).
+    Build()
+```
+
+Omitting `WithCacheConfig` preserves existing settings. New sessions keep up to
+100 messages per channel and track members, roles and channels. Voice and
+presence tracking are off. Supplying a config replaces all six settings on
+every shard, including custom sessions. Direct callers can use
+`discord.WithCacheConfig`. These settings control DiscordGo state tracking,
+independently of which gateway events are received.
+
+The default handlers request the full roster on guild creation only when
+state, member tracking and the Members intent are enabled. Use
+`WithMemberChunking(false)` to skip those requests while still receiving joins.
+
+- `it.OptionMember("user")` combines the resolved user and partial guild member
+  from an interaction. It returns an error if either is missing.
+- `d.FetchMember(guildID, userID)` always uses REST. `d.CachedMember` only checks
+  local state, which can be stale. `d.Member` checks state only when member
+  updates are enabled and falls back to REST.
+- `d.MemberHighestRole`, `d.MemberHighestRolePosition` and `d.MemberHighestColor`
+  take a guild ID and member and use tracked guild roles. Check their errors
+  before making authorization decisions. A missing role can mean incomplete
+  state even when the member lookup succeeded.

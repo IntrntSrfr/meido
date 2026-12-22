@@ -19,8 +19,10 @@ type BotBuilder struct {
 	config *utils.Config
 	logger mio.Logger
 
-	useDefaultHandlers bool
-	intents            *discordgo.Intent
+	useDefaultHandlers    bool
+	intents               *discordgo.Intent
+	cache                 *discord.CacheConfig
+	disableMemberChunking bool
 }
 
 func NewBotBuilder(config *utils.Config) *BotBuilder {
@@ -44,6 +46,19 @@ func (b *BotBuilder) WithIntents(intents discordgo.Intent) *BotBuilder {
 	return b
 }
 
+// WithCacheConfig overrides the listed cache settings on all shards, including custom sessions.
+func (b *BotBuilder) WithCacheConfig(cfg discord.CacheConfig) *BotBuilder {
+	b.cache = &cfg
+	return b
+}
+
+// WithMemberChunking controls automatic guild member requests by the default
+// handlers. Requests default to enabled when member tracking and intent are both enabled.
+func (b *BotBuilder) WithMemberChunking(enabled bool) *BotBuilder {
+	b.disableMemberChunking = !enabled
+	return b
+}
+
 func (b *BotBuilder) WithLogger(log mio.Logger) *BotBuilder {
 	b.logger = log
 	return b
@@ -60,6 +75,9 @@ func (b *BotBuilder) Build() *Bot {
 	}
 	if b.intents != nil {
 		b.discord.SetIntents(*b.intents)
+	}
+	if b.cache != nil {
+		b.discord.SetCacheConfig(*b.cache)
 	}
 	if b.modules == nil {
 		b.modules = NewModuleManager(b.logger)
@@ -78,7 +96,7 @@ func (b *BotBuilder) Build() *Bot {
 	}
 	if b.useDefaultHandlers {
 		b.discord.AddEventHandler(readyHandler(b.logger))
-		b.discord.AddEventHandler(guildJoinHandler(b.logger))
+		b.discord.AddEventHandler(guildJoinHandler(b.logger, !b.disableMemberChunking))
 		b.discord.AddEventHandler(guildLeaveHandler(b.logger))
 		b.discord.AddEventHandler(memberChunkHandler(b.logger))
 	}

@@ -87,21 +87,22 @@ func TestEmit(t *testing.T) {
 		bus := NewEventBus()
 		called := sync.WaitGroup{}
 		called.Add(2)
-		val := 0
+		var first, second int
 
 		bus.AddHandler(func(e *testEvent) {
-			val += e.Value
+			first = e.Value
 			called.Done()
 		})
 
 		bus.AddHandler(func(e *testEvent) {
-			val += e.Value
+			second = e.Value
 			called.Done()
 		})
 
 		bus.Emit(&testEvent{Value: 1})
 		called.Wait()
-		assert.Equal(t, val, 2)
+		assert.Equal(t, 1, first)
+		assert.Equal(t, 1, second)
 	})
 
 	t.Run("Once handler", func(t *testing.T) {

@@ -98,3 +98,35 @@ func TestAutocompleteSuggestionLimit(t *testing.T) {
 	require.Len(t, s.InteractionCalls()[0].Response.Data.Choices, 25)
 	require.Equal(t, ResponseAutocomplete, it.ResponseState())
 }
+
+func TestOptionMember(t *testing.T) {
+	user := &discordgo.User{ID: "u"}
+	partial := &discordgo.Member{Nick: "nick", Roles: []string{"role"}}
+	resolved := &discordgo.ApplicationCommandInteractionDataResolved{
+		Users:   map[string]*discordgo.User{"u": user},
+		Members: map[string]*discordgo.Member{"u": partial},
+	}
+	cmd := &DiscordApplicationCommand{
+		DiscordInteraction: &DiscordInteraction{Interaction: &discordgo.Interaction{GuildID: "g"}},
+		Data: discordgo.ApplicationCommandInteractionData{
+			Resolved: resolved,
+			Options:  []*discordgo.ApplicationCommandInteractionDataOption{{Name: "target", Type: discordgo.ApplicationCommandOptionUser, Value: "u"}},
+		},
+	}
+	member, err := cmd.OptionMember("target")
+	require.NoError(t, err)
+	require.Equal(t, "g", member.GuildID)
+	require.Equal(t, "nick", member.Nick)
+	require.Same(t, user, member.User)
+	require.Equal(t, partial.Roles, member.Roles)
+	require.Nil(t, partial.User)
+	require.Empty(t, partial.GuildID)
+	_, err = cmd.OptionMember("absent")
+	require.Error(t, err)
+	resolved.Members = nil
+	_, err = cmd.OptionMember("target")
+	require.Error(t, err)
+	cmd.Data.Resolved = nil
+	_, err = cmd.OptionMember("target")
+	require.Error(t, err)
+}

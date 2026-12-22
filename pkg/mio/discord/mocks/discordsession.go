@@ -20,7 +20,7 @@ type DiscordSessionMock struct {
 	token         string
 	shardID       int
 	shardCount    int
-	identify      discordgo.Identify
+	session       discordgo.Session
 	state         *discordgo.State
 
 	handlersMu   sync.RWMutex
@@ -41,6 +41,9 @@ func NewDiscordSession(token string, shards int) *DiscordSessionMock {
 		handlers:     make(map[string][]interface{}, 0),
 		onceHandlers: make(map[string][]interface{}, 0),
 	}
+	s.session.State = s.state
+	s.session.StateEnabled = true
+	s.session.Identify.Intents = discordgo.IntentsAllWithoutPrivileged
 	return s
 }
 
@@ -73,7 +76,7 @@ func (s *DiscordSessionMock) State() *discordgo.State {
 }
 
 func (s *DiscordSessionMock) Real() *discordgo.Session {
-	return nil
+	return &s.session
 }
 
 func handlerForInterface(ifc interface{}) string {

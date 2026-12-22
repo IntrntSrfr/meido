@@ -6,7 +6,6 @@ import (
 	"image"
 	"io"
 	"runtime/debug"
-	"sort"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -339,64 +338,6 @@ func (d *Discord) HasPermissions(channelID, userID string, perm int64) (bool, er
 	return uPerms&(perm|discordgo.PermissionAdministrator) != 0, nil
 }
 
-// HighestRole finds the highest role a user has in the guild hierarchy.
-func (d *Discord) HighestRole(gid, uid string) *discordgo.Role {
-	g, err := d.Guild(gid)
-	if err != nil {
-		return nil
-	}
-	mem, err := d.Member(gid, uid)
-	if err != nil {
-		return nil
-	}
-
-	gRoles := g.Roles
-	sort.Sort(RoleByPos(gRoles))
-	for _, gr := range gRoles {
-		for _, r := range mem.Roles {
-			if r == gr.ID {
-				return gr
-			}
-		}
-	}
-	return nil
-}
-
-// HighestRolePosition gets the highest role position a user has in the guild hierarchy.
-func (d *Discord) HighestRolePosition(gid, uid string) int {
-	role := d.HighestRole(gid, uid)
-	if role == nil {
-		return -1
-	}
-	return role.Position
-}
-
-// HighestColor finds the role color for the top-most role where the color is non-zero.
-func (d *Discord) HighestColor(gid, uid string) int {
-	g, err := d.Guild(gid)
-	if err != nil {
-		return 0
-	}
-
-	mem, err := d.Member(gid, uid)
-	if err != nil {
-		return 0
-	}
-
-	gRoles := g.Roles
-	sort.Sort(RoleByPos(gRoles))
-	for _, gr := range gRoles {
-		for _, r := range mem.Roles {
-			if r == gr.ID {
-				if gr.Color != 0 {
-					return gr.Color
-				}
-			}
-		}
-	}
-	return 0
-}
-
 // RoleByPos is used to sort discordgo.Roles so that it accurately represents how the hierarchy looks.
 type RoleByPos []*discordgo.Role
 
@@ -466,26 +407,6 @@ func (d *Discord) Channel(channelID string) (*discordgo.Channel, error) {
 		}
 	}
 	return nil, err
-}
-
-// Member takes in a guild ID and a user ID and returns a discordgo.Member if one with such ID exists.
-func (d *Discord) Member(guildID, userID string) (*discordgo.Member, error) {
-	if guildID == "" || userID == "" {
-		return nil, ErrMissingArgs
-	}
-	var err error
-	var mem *discordgo.Member
-	for _, sess := range d.Sessions {
-		mem, err = sess.State().Member(guildID, userID)
-		if err == nil {
-			return mem, nil
-		}
-	}
-	mem, err = d.Sess.GuildMember(guildID, userID)
-	if err != nil {
-		return nil, err
-	}
-	return mem, nil
 }
 
 // Role takes in a guild ID and a role ID and returns a discordgo.Role if one with such IDs exists.

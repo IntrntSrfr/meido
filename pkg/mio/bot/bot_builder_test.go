@@ -53,3 +53,26 @@ func TestBotBuilderPreservesCustomIntents(t *testing.T) {
 		}
 	}
 }
+
+func TestBuilderCacheAndChunking(t *testing.T) {
+	logger := mio.NewDiscardLogger()
+	d := discord.NewDiscord("test", 3, logger, discord.WithIntents(discordgo.IntentsGuildMembers))
+	for _, sess := range d.Sessions {
+		s := sess.Real()
+		if s.State.MaxMessageCount != 100 || s.State.TrackVoice || s.State.TrackPresences || !shouldRequestMembers(s, true) || shouldRequestMembers(s, false) {
+			t.Fatal("unexpected default tracking or chunking")
+		}
+	}
+	b := NewBotBuilder(test.NewTestConfig()).WithDiscord(d).WithDefaultHandlers().WithCacheConfig(discord.CacheConfig{TrackRoles: true, TrackChannels: true}).Build()
+	for _, sess := range b.Discord.Sessions {
+		s := sess.State()
+		if s.MaxMessageCount != 0 || s.TrackMembers || !s.TrackRoles || !s.TrackChannels || shouldRequestMembers(sess.Real(), true) {
+			t.Fatal("cache override did not reach every shard")
+		}
+	}
+	d.SetIntents(discordgo.IntentsGuilds)
+	d.SetCacheConfig(discord.CacheConfig{TrackMembers: true})
+	if shouldRequestMembers(d.Sess.Real(), true) {
+		t.Fatal("chunking requires the members intent")
+	}
+}

@@ -109,6 +109,25 @@ func (d *DiscordApplicationCommand) resolved() *discordgo.ApplicationCommandInte
 func (d *DiscordApplicationCommand) OptionUser(name string) (*discordgo.User, error) {
 	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionUser, d.resolved().Users)
 }
+
+// OptionMember combines the resolved user and partial guild member without a REST call.
+func (d *DiscordApplicationCommand) OptionMember(name string) (*discordgo.Member, error) {
+	user, err := d.OptionUser(name)
+	if err != nil {
+		return nil, err
+	}
+	member := d.resolved().Members[user.ID]
+	if member == nil {
+		return nil, fmt.Errorf("option %q: member %q is not resolved", name, user.ID)
+	}
+	result := *member
+	result.User = user
+	if d.DiscordInteraction != nil && d.Interaction != nil {
+		result.GuildID = d.GuildID()
+	}
+	return &result, nil
+}
+
 func (d *DiscordApplicationCommand) OptionRole(name string) (*discordgo.Role, error) {
 	return resolvedEntity(d, name, discordgo.ApplicationCommandOptionRole, d.resolved().Roles)
 }

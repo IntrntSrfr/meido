@@ -82,9 +82,13 @@ func readyHandler(logger mio.Logger) func(s *discordgo.Session, r *discordgo.Rea
 	}
 }
 
-func guildJoinHandler(logger mio.Logger) func(s *discordgo.Session, g *discordgo.GuildCreate) {
+func shouldRequestMembers(s *discordgo.Session, enabled bool) bool {
+	return enabled && s.StateEnabled && s.State != nil && s.State.TrackMembers && s.Identify.Intents&discordgo.IntentsGuildMembers != 0
+}
+
+func guildJoinHandler(logger mio.Logger, chunkMembers bool) func(s *discordgo.Session, g *discordgo.GuildCreate) {
 	return func(s *discordgo.Session, g *discordgo.GuildCreate) {
-		if s.Identify.Intents&discordgo.IntentsGuildMembers != 0 {
+		if shouldRequestMembers(s, chunkMembers) {
 			_ = s.RequestGuildMembers(g.ID, "", 0, "", false)
 		}
 		logger.Info("Event: guild join",

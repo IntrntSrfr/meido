@@ -66,11 +66,8 @@ func (m *module) warnCommand(msg *discord.DiscordMessage) {
 		return
 	}
 
-	topUserRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Message.Author.ID)
-	topTargetRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, targetMember.User.ID)
-	topBotRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Sess.State().User.ID)
-	if topUserRole <= topTargetRole || topBotRole <= topTargetRole {
-		_, _ = msg.Reply("no (you can only kick users who are below you and me in the role hierarchy)")
+	if !msg.TargetRoleIsLowest(targetMember) {
+		_, _ = msg.Reply("no (you can only warn users who are below you and me in the role hierarchy)")
 		return
 	}
 

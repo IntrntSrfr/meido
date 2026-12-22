@@ -59,11 +59,7 @@ func (m *module) muteCommand(msg *discord.DiscordMessage) {
 	}
 
 	// check if command hierarchy is valid
-	topUserRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.AuthorID())
-	topTargetRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, targetMember.User.ID)
-	topBotRole := msg.Discord.HighestRolePosition(msg.Message.GuildID, msg.Sess.State().User.ID)
-
-	if topUserRole <= topTargetRole || topBotRole <= topTargetRole {
+	if !msg.TargetRoleIsLowest(targetMember) {
 		_, _ = msg.Reply("no (you can only mute users who are below you and me in the role hierarchy)")
 		return
 	}
