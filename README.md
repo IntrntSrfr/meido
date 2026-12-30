@@ -48,9 +48,10 @@ Ideas for other features are more than welcome!
 
 ## Configuring mio gateway intents
 
-Mio defaults to `discordgo.IntentsAllWithoutPrivileged`. Applications must now
-explicitly opt in to privileged intents; Meido itself retains its existing
-Members and Message Content intents.
+Mio defaults to `discordgo.IntentsAllWithoutPrivileged`. Meido requests only
+`IntentsGuilds` and `IntentsDirectMessages` on every shard. It tracks roles
+and channels with member tracking, member chunking and message history disabled.
+Use slash commands or the Apps menu in servers. Meido still receives DMs.
 
 Select an exact mask when building a bot:
 

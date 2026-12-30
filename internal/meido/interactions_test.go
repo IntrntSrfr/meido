@@ -355,3 +355,22 @@ func TestWarningPermissions(t *testing.T) {
 		require.Contains(t, calls[0].Response.Data.Content, "permission", action)
 	}
 }
+
+func TestHelpListsOnlyApplicationCommands(t *testing.T) {
+	b, session := migratedBot(t)
+	data := discordgo.MessageComponentInteractionData{
+		CustomID: "help_module_select:owner",
+		Values:   []string{"Utility"},
+	}
+
+	calls := dispatch(t, b, session, &discordgo.Interaction{
+		Type: discordgo.InteractionMessageComponent,
+		User: &discordgo.User{ID: "owner"},
+		Data: data,
+	}, 1)
+
+	description := calls[0].Response.Data.Embeds[0].Description
+	require.Contains(t, description, "/avatar")
+	require.Contains(t, description, "Apps → info")
+	require.NotContains(t, description, "memberavatar")
+}

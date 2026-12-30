@@ -332,14 +332,12 @@ func newHelpSlash(m *module) *bot.ModuleApplicationCommand {
 		}
 		input = strings.TrimPrefix(strings.TrimSpace(input), "/")
 		input, _, _ = strings.Cut(input, " ")
-		if cmd, err := m.Bot.FindApplicationCommand(input); err == nil {
-			return d.RespondEmbed(getApplicationCommandEmbed(cmd, d.Sess.State().User.AvatarURL("256")))
-		}
-		cmd, err := m.Bot.FindCommand(input)
+
+		cmd, err := m.Bot.FindApplicationCommand(input)
 		if err != nil {
 			return bot.UserError("Command not found")
 		}
-		return showCommandHelp(m, d, cmd)
+		return d.RespondEmbed(getApplicationCommandEmbed(cmd, d.Sess.State().User.AvatarURL("256")))
 	}
 
 	return cmd.Handle(run).Build()
@@ -353,6 +351,10 @@ func createHelpMenu(m *module, sess discord.DiscordSession, userID string) *disc
 	)
 
 	for _, mod := range m.Bot.Modules {
+		if len(mod.ApplicationCommands()) == 0 {
+			continue
+		}
+
 		options = append(options, discordgo.SelectMenuOption{
 			Label: mod.Name(),
 			Value: mod.Name(),
@@ -364,7 +366,7 @@ func createHelpMenu(m *module, sess discord.DiscordSession, userID string) *disc
 		Embeds: []*discordgo.MessageEmbed{
 			builders.NewEmbedBuilder().
 				WithTitle("Meido Help").
-				WithDescription("Try slash commands first. Prefix commands are being phased out.\n" +
+				WithDescription("Use slash commands or the Apps menu in servers.\n" +
 					"Select a module to see its commands.\n\nModules: " + strings.Join(modNames, ", ")).
 				WithThumbnail(sess.State().User.AvatarURL("256")).
 				WithOkColor().
@@ -390,23 +392,13 @@ func createHelpModuleMenu(
 		cmdNames = []string{}
 	)
 
-	migrated := make(map[string]bool)
 	for _, cmd := range m.ApplicationCommands() {
 		label := "/" + cmd.Name
-		if cmd.Type == discordgo.ChatApplicationCommand {
-			migrated[cmd.Name] = true
-		} else {
+		if cmd.Type != discordgo.ChatApplicationCommand {
 			label = "Apps → " + cmd.Name
 		}
 		options = append(options, discordgo.SelectMenuOption{Label: label, Value: "/" + cmd.Name})
 		cmdNames = append(cmdNames, "`"+label+"`")
-	}
-	for _, cmd := range m.Commands() {
-		if migrated[cmd.Name] {
-			continue
-		}
-		options = append(options, discordgo.SelectMenuOption{Label: cmd.Name, Value: cmd.Name})
-		cmdNames = append(cmdNames, "`"+cmd.Name+"`")
 	}
 
 	return &discordgo.InteractionResponseData{
@@ -445,8 +437,7 @@ func newHelpModuleSelectHandler(m *module) *bot.ModuleMessageComponent {
 			}
 
 			// show the commands for the selected module
-			commands := mod.Commands()
-			if len(commands) == 0 && len(mod.ApplicationCommands()) == 0 {
+			if len(mod.ApplicationCommands()) == 0 {
 				return dmc.UpdateMessage(fmt.Sprintf("No commands found for module %v", mod.Name()))
 			}
 
@@ -474,35 +465,23 @@ func newHelpCommandSelectHandler(m *module) *bot.ModuleMessageComponent {
 		Name:              helpCommandSelect + ":{owner}",
 		InteractionPolicy: bot.InteractionPolicy{Enabled: true, AuthorParam: "owner"},
 		Handle: func(dmc *discord.DiscordMessageComponent) error {
-			var (
-				embed *discordgo.MessageEmbed
-				mod   bot.Module
-			)
 			if len(dmc.Data.Values) != 1 {
 				return bot.UserError("Please select one item.")
 			}
-			selected := dmc.Data.Values[0]
-			if strings.HasPrefix(selected, "/") {
-				cmd, err := m.Bot.FindApplicationCommand(selected[1:])
-				if err != nil {
-					return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
-				}
-				embed = getApplicationCommandEmbed(cmd, dmc.Sess.State().User.AvatarURL("256"))
-				mod = cmd.Mod
-			} else {
-				cmd, err := m.Bot.FindCommand(selected)
-				if err != nil {
-					return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
-				}
-				embed = getCommandEmbed(cmd, dmc.Sess.State().User.AvatarURL("256"))
-				mod = cmd.Mod
+
+			name := strings.TrimPrefix(dmc.Data.Values[0], "/")
+			cmd, err := m.Bot.FindApplicationCommand(name)
+			if err != nil {
+				return dmc.UpdateMessage("This menu is out of date. Run /help again.")
 			}
 
+			embed := getApplicationCommandEmbed(cmd, dmc.Sess.State().User.AvatarURL("256"))
+			backID := utils.JoinStrings(":", helpCommandBack, cmd.Mod.Name(), dmc.AuthorID())
 			resp := &discordgo.InteractionResponseData{
 				Embeds: []*discordgo.MessageEmbed{embed},
 				Components: []discordgo.MessageComponent{
 					builders.NewActionRowBuilder().
-						AddButton("Back", discordgo.DangerButton, utils.JoinStrings(":", helpCommandBack, mod.Name(), dmc.AuthorID())).
+						AddButton("Back", discordgo.DangerButton, backID).
 						Build(),
 				},
 			}
@@ -518,42 +497,14 @@ func newHelpCommandBackHandler(m *module) *bot.ModuleMessageComponent {
 		InteractionPolicy: bot.InteractionPolicy{Enabled: true, AuthorParam: "owner"},
 		Handle: func(dmc *discord.DiscordMessageComponent) error {
 			mod, err := m.Bot.FindModule(dmc.Param("module"))
-			if err != nil {
-				return dmc.UpdateMessage("You are using an old version of the help menu, please try again.")
+			if err != nil || len(mod.ApplicationCommands()) == 0 {
+				return dmc.UpdateMessage("This menu is out of date. Run /help again.")
 			}
 
 			menu := createHelpModuleMenu(mod, dmc.Sess, dmc.AuthorID())
 			return dmc.UpdateMessageComplex(menu)
 		},
 	}
-}
-
-func showCommandHelp(_ *module, d *discord.DiscordApplicationCommand, cmd *bot.ModuleCommand) error {
-	embed := getCommandEmbed(cmd, d.Sess.State().User.AvatarURL("256"))
-	return d.RespondEmbed(embed)
-}
-
-func getCommandEmbed(cmd *bot.ModuleCommand, avatarUrl string) *discordgo.MessageEmbed {
-	text := strings.Builder{}
-	text.WriteString(fmt.Sprintf("%v\n", cmd.Description))
-	text.WriteString(fmt.Sprintf("\n**Usage**: %v", cmd.Usage))
-	text.WriteString(fmt.Sprintf("\n**Aliases**: %v", strings.Join(cmd.Triggers, ", ")))
-	if cmd.Cooldown > 0 {
-		text.WriteString(fmt.Sprintf("\n**Cooldown**: %v", cmd.Cooldown))
-	}
-	text.WriteString(fmt.Sprintf("\n**Required permissions**: %v", discord.PermMap[cmd.RequiredPerms]))
-	if !cmd.AllowDMs {
-		text.WriteString(fmt.Sprintf("\n%v", "Cannot be used in DMs"))
-	}
-
-	embed := builders.NewEmbedBuilder().
-		WithTitle(fmt.Sprintf("Command - %v", cmd.Name)).
-		WithDescription(text.String()).
-		WithOkColor().
-		WithFooter("Arguments in [square brackets] are required, while arguments in <angle brackets> are optional.", "").
-		WithThumbnail(avatarUrl).
-		Build()
-	return embed
 }
 
 func getApplicationCommandEmbed(cmd *bot.ModuleApplicationCommand, avatarUrl string) *discordgo.MessageEmbed {

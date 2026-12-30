@@ -18,6 +18,7 @@ import (
 	"github.com/intrntsrfr/meido/internal/module/utility"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
+	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/utils"
 	"go.uber.org/zap"
 )
@@ -33,7 +34,12 @@ func New(config *utils.Config, db database.DB) *Meido {
 	logger := newLogger("Meido")
 
 	b := bot.NewBotBuilder(config).
-		WithIntents(discordgo.IntentsAllWithoutPrivileged | discordgo.IntentsGuildMembers | discordgo.IntentMessageContent).
+		WithIntents(discordgo.IntentsGuilds | discordgo.IntentsDirectMessages).
+		WithCacheConfig(discord.CacheConfig{
+			TrackRoles:    true,
+			TrackChannels: true,
+		}).
+		WithMemberChunking(false).
 		WithDefaultHandlers().
 		WithLogger(logger).
 		Build()
