@@ -63,10 +63,11 @@ func TestRoleLifecycleWithoutMemberCache(t *testing.T) {
 		ID:    "g",
 		Roles: []*discordgo.Role{role, {ID: "bot-role", Position: 3}},
 	}))
-	b := bot.NewBotBuilder(test.NewTestConfig()).
+	b, err := bot.NewBotBuilder(test.NewTestConfig()).
 		WithDiscord(discord.NewTestDiscord(nil, s, nil)).
 		WithLogger(mio.NewDiscardLogger()).
 		Build()
+	require.NoError(t, err)
 	m := New(b, nil, mio.NewDiscardLogger()).(*module)
 	db := &roleStore{}
 	m.db = db

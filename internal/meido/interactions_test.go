@@ -15,27 +15,26 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/mio/discord/mocks"
-	"github.com/intrntsrfr/meido/pkg/utils"
 	"github.com/stretchr/testify/require"
 )
 
 func migratedBot(t *testing.T) (*bot.Bot, *mocks.DiscordSessionMock) {
 	t.Helper()
-	cfg := utils.NewConfig()
-	cfg.Set("shards", 1)
+	cfg := mio.BotConfig{Token: "test", Shards: 1}
 	logger := mio.NewDiscardLogger()
 	session := mocks.NewDiscordSession("", 1)
 	session.State().User = &discordgo.User{ID: "bot"}
-	b := bot.NewBotBuilder(cfg).
+	b, err := bot.NewBotBuilder(cfg).
 		WithLogger(logger).
-		WithDiscord(discord.NewTestDiscord(cfg, session, logger)).
+		WithDiscord(discord.NewTestDiscord(&cfg, session, logger)).
 		Build()
+	require.NoError(t, err)
 
 	for _, mod := range []bot.Module{
-		administration.New(b, logger),
+		administration.New(b, nil, logger),
 		fun.New(b, logger),
 		utility.New(b, nil, logger),
-		search.New(b, logger),
+		search.New(b, "", "", logger),
 		moderation.New(b, nil, logger),
 		customrole.New(b, nil, logger),
 	} {
@@ -256,7 +255,7 @@ func TestHelpPrefersSlashCommand(t *testing.T) {
 
 func TestOwnerCommands(t *testing.T) {
 	b, session := migratedBot(t)
-	b.Config.Set("owner_ids", []string{"owner"})
+	b.Config.OwnerIDs = []string{"owner"}
 
 	command := func(name, user string) *discordgo.Interaction {
 		return &discordgo.Interaction{

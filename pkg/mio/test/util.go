@@ -1,12 +1,10 @@
 package test
 
-import (
-	"github.com/intrntsrfr/meido/pkg/utils"
-)
+import "github.com/intrntsrfr/meido/pkg/mio"
 
-func NewTestConfig() *utils.Config {
-	conf := utils.NewConfig()
-	conf.Set("shards", 1)
-	conf.Set("token", "asdf")
-	return conf
+func NewTestConfig() mio.BotConfig {
+	return mio.BotConfig{
+		Token:  "asdf",
+		Shards: 1,
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/intrntsrfr/meido/internal/config"
 	"github.com/intrntsrfr/meido/internal/database"
 	"github.com/intrntsrfr/meido/internal/module/administration"
 	"github.com/intrntsrfr/meido/internal/module/customrole"
@@ -27,13 +28,13 @@ type Meido struct {
 	Bot    *bot.Bot
 	db     database.DB
 	logger mio.Logger
-	config *utils.Config
+	config *config.Config
 }
 
-func New(config *utils.Config, db database.DB) *Meido {
+func New(cfg *config.Config, db database.DB) (*Meido, error) {
 	logger := newLogger("Meido")
 
-	b := bot.NewBotBuilder(config).
+	b, err := bot.NewBotBuilder(cfg.BotConfig).
 		WithIntents(discordgo.IntentsGuilds | discordgo.IntentsDirectMessages).
 		WithCacheConfig(discord.CacheConfig{
 			TrackRoles:    true,
@@ -43,13 +44,16 @@ func New(config *utils.Config, db database.DB) *Meido {
 		WithDefaultHandlers().
 		WithLogger(logger).
 		Build()
+	if err != nil {
+		return nil, err
+	}
 
 	return &Meido{
 		Bot:    b,
 		db:     db,
 		logger: logger,
-		config: config,
-	}
+		config: cfg,
+	}, nil
 }
 
 func (m *Meido) Run(ctx context.Context, useDefHandlers bool) error {
@@ -65,16 +69,16 @@ func (m *Meido) Close() {
 
 func (m *Meido) registerModules() {
 	modules := []bot.Module{
-		administration.New(m.Bot, m.logger),
+		administration.New(m.Bot, m.config.DMLogChannels, m.logger),
 		fun.New(m.Bot, m.logger),
 		fishing.New(m.Bot, m.db, m.logger),
 		utility.New(m.Bot, m.db, m.logger),
 		moderation.New(m.Bot, m.db, m.logger),
 		customrole.New(m.Bot, m.db, m.logger),
-		search.New(m.Bot, m.logger),
+		search.New(m.Bot, m.config.YouTubeKey, m.config.OpenWeatherKey, m.logger),
 	}
 
-	excludedModules := m.config.GetStringSlice("excluded_modules")
+	excludedModules := m.config.ExcludedModules
 	for _, mod := range modules {
 		if !utils.StringInSlice(strings.ToLower(mod.Name()), excludedModules) {
 			m.Bot.RegisterModule(mod)

@@ -30,11 +30,11 @@ const (
 	imageSearchHandler string = "image_search"
 )
 
-func New(b *bot.Bot, logger mio.Logger) bot.Module {
+func New(b *bot.Bot, youtubeKey, openWeatherKey string, logger mio.Logger) bot.Module {
 	logger = logger.Named("Search")
 	return &module{
 		ModuleBase: bot.NewModule(b, "Search", logger),
-		search:     service.NewService(b.Config.GetString("youtube_token"), b.Config.GetString("open_weather_key")),
+		search:     service.NewService(youtubeKey, openWeatherKey),
 		imageCache: service.NewImageSearchCache(),
 	}
 }

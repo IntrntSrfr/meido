@@ -9,7 +9,6 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
-	"github.com/intrntsrfr/meido/pkg/utils"
 )
 
 type exampleModule struct{ *bot.ModuleBase }
@@ -106,9 +105,11 @@ func exampleLookup(ctx context.Context) (string, error) {
 	return "Lookup complete.", nil
 }
 func ExampleModuleBase_interactions() {
-	config := utils.NewConfig()
-	config.Set("shards", 1)
-	b := bot.NewBotBuilder(config).WithLogger(mio.NewDiscardLogger()).Build()
+	config := mio.BotConfig{Token: "example", Shards: 1}
+	b, err := bot.NewBotBuilder(config).WithLogger(mio.NewDiscardLogger()).Build()
+	if err != nil {
+		panic(err)
+	}
 	m := &exampleModule{ModuleBase: bot.NewModule(b, "example", mio.NewDiscardLogger())}
 	b.RegisterModule(m)
 	fmt.Println(b.ValidateInteractions())

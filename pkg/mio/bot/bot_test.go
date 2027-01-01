@@ -13,6 +13,7 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/mio/discord/mocks"
 	"github.com/intrntsrfr/meido/pkg/mio/test"
+	"github.com/stretchr/testify/require"
 )
 
 type testLogBuffer struct {
@@ -34,11 +35,12 @@ func (b *testLogBuffer) String() string {
 
 func TestBot_IsOwner(t *testing.T) {
 	conf := test.NewTestConfig()
-	conf.Set("owner_ids", []string{"123"})
+	conf.OwnerIDs = []string{"123"}
 
-	b := NewBotBuilder(conf).
+	b, err := NewBotBuilder(conf).
 		WithLogger(mio.NewDiscardLogger()).
 		Build()
+	require.NoError(t, err)
 	if ok := b.IsOwner("123"); !ok {
 		t.Errorf("Bot.IsOwner('123') = %v, want %v", ok, true)
 	}
@@ -49,9 +51,10 @@ func TestBot_IsOwner(t *testing.T) {
 }
 
 func TestBot_RegisterModule(t *testing.T) {
-	bot := NewBotBuilder(test.NewTestConfig()).
+	bot, err := NewBotBuilder(test.NewTestConfig()).
 		WithLogger(mio.NewDiscardLogger()).
 		Build()
+	require.NoError(t, err)
 	bot.RegisterModule(NewTestModule(bot, "test", mio.NewDiscardLogger()))
 	if len(bot.Modules) != 1 {
 		t.Errorf("Bot does not have a module after registering one")
@@ -63,9 +66,10 @@ func TestBot_Run(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		bot := NewBotBuilder(test.NewTestConfig()).
+		bot, err := NewBotBuilder(test.NewTestConfig()).
 			WithLogger(mio.NewDiscardLogger()).
 			Build()
+		require.NoError(t, err)
 		sessionMock := mocks.NewDiscordSession("test", 1)
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
@@ -81,9 +85,10 @@ func TestBot_Run(t *testing.T) {
 		defer cancel()
 
 		var buf testLogBuffer
-		bot := NewBotBuilder(test.NewTestConfig()).
+		bot, err := NewBotBuilder(test.NewTestConfig()).
 			WithLogger(mio.NewLogger(&buf)).
 			Build()
+		require.NoError(t, err)
 		sessionMock := mocks.NewDiscordSession("test", 1)
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
@@ -104,9 +109,10 @@ func TestBot_Run(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		bot := NewBotBuilder(test.NewTestConfig()).
+		bot, err := NewBotBuilder(test.NewTestConfig()).
 			WithLogger(mio.NewDiscardLogger()).
 			Build()
+		require.NoError(t, err)
 		sessionMock := mocks.NewDiscordSession("test", 1)
 		bot.Discord = discord.NewTestDiscord(nil, sessionMock, nil)
 
@@ -115,7 +121,7 @@ func TestBot_Run(t *testing.T) {
 			Build())
 		bot.RegisterModule(mod)
 
-		err := bot.Run(ctx)
+		err = bot.Run(ctx)
 		if err == nil {
 			t.Errorf("Expected error, but there was none")
 		}

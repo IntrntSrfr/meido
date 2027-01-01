@@ -296,7 +296,7 @@ func TestAutocompleteDenialAndFailure(t *testing.T) {
 }
 func TestInteractionPolicyForRoutesAndDMs(t *testing.T) {
 	b, m, s := interactionFixture()
-	b.Config.Set("owner_ids", []string{"owner"})
+	b.Config.OwnerIDs = []string{"owner"}
 	policy := InteractionPolicy{Enabled: true, BotOwnerOnly: true, GuildOnly: true}
 	it := NewTestMessageComponentInteraction(b, "guild", "test")
 	it.Interaction.Member.User.ID = "owner"

@@ -12,19 +12,18 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio/bot"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	"github.com/intrntsrfr/meido/pkg/mio/discord/mocks"
-	"github.com/intrntsrfr/meido/pkg/utils"
 	"github.com/stretchr/testify/require"
 )
 
-func imageFixture() (*module, *service.ImageSearch, *mocks.DiscordSessionMock) {
-	cfg := utils.NewConfig()
-	cfg.Set("shards", 1)
+func imageFixture(t *testing.T) (*module, *service.ImageSearch, *mocks.DiscordSessionMock) {
+	cfg := mio.BotConfig{Token: "test", Shards: 1}
 	session := mocks.NewDiscordSession("", 1)
-	b := bot.NewBotBuilder(cfg).
+	b, err := bot.NewBotBuilder(cfg).
 		WithLogger(mio.NewDiscardLogger()).
-		WithDiscord(discord.NewTestDiscord(cfg, session, mio.NewDiscardLogger())).
+		WithDiscord(discord.NewTestDiscord(&cfg, session, mio.NewDiscardLogger())).
 		Build()
-	m := New(b, mio.NewDiscardLogger()).(*module)
+	require.NoError(t, err)
+	m := New(b, "", "", mio.NewDiscardLogger()).(*module)
 	search := service.NewImageSearch("owner", "results", nil, []string{"one", "two"},
 		"image_search:next:token", "image_search:prev:token", "image_search:stop:token")
 	m.imageCache.Set(search)
@@ -50,7 +49,7 @@ func imageInteraction(session *mocks.DiscordSessionMock, user, id string) *disco
 func TestImageButtonsDeliverAndAcknowledge(t *testing.T) {
 	for _, action := range []string{"next", "prev", "stop"} {
 		t.Run(action, func(t *testing.T) {
-			m, search, s := imageFixture()
+			m, search, s := imageFixture(t)
 			id := "image_search:" + action + ":token"
 			received := make(chan string, 1)
 			go func() {
@@ -74,7 +73,7 @@ func TestImageButtonsDeliverAndAcknowledge(t *testing.T) {
 }
 
 func TestImageButtonsRejectOtherUsersAndExpiredSearches(t *testing.T) {
-	m, search, s := imageFixture()
+	m, search, s := imageFixture(t)
 	handler := newImageComponentHandler(m)
 	require.ErrorContains(t, handler.Handle(imageInteraction(s, "other", search.NextID)), "another user")
 	require.ErrorContains(t, handler.Handle(imageInteraction(s, "owner", "image_search:next:wrong")), "no longer available")
@@ -85,7 +84,7 @@ func TestImageButtonsRejectOtherUsersAndExpiredSearches(t *testing.T) {
 }
 
 func TestImageExpiryReleasesPendingClick(t *testing.T) {
-	m, search, s := imageFixture()
+	m, search, s := imageFixture(t)
 	result := make(chan error, 1)
 	go func() { result <- newImageComponentHandler(m).Handle(imageInteraction(s, "owner", search.NextID)) }()
 	require.Eventually(t, func() bool { return len(s.InteractionCalls()) == 1 }, time.Second, time.Millisecond)
@@ -102,7 +101,7 @@ func TestImageExpiryReleasesPendingClick(t *testing.T) {
 }
 
 func TestImageClickCancellation(t *testing.T) {
-	m, search, s := imageFixture()
+	m, search, s := imageFixture(t)
 	it := imageInteraction(s, "owner", search.NextID)
 	ctx, cancel := context.WithCancel(context.Background())
 	it.WithContext(ctx)
@@ -125,7 +124,7 @@ func (stubSearch) SearchYoutube(query string) ([]string, error) { return []strin
 func TestSearchSlash(t *testing.T) {
 	for _, name := range []string{"youtube", "image"} {
 		t.Run(name, func(t *testing.T) {
-			m, _, s := imageFixture()
+			m, _, s := imageFixture(t)
 			m.search = stubSearch{}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

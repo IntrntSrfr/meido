@@ -46,19 +46,57 @@ Some ideas for more features include:
 
 Ideas for other features are more than welcome!
 
-## Configuring mio gateway intents
+## Configuration
+
+Meido reads `config.json` from the working directory. Use `-config path/to/config.json`
+to select another file. Docker Compose mounts `cmd/meido/config.json` into the container.
+
+```json
+{
+    "token": "your-discord-token",
+    "db_url": "postgres://user:password@db:5432/meido?sslmode=disable",
+    "shards": 1,
+    "owner_ids": [],
+    "dm_log_channels": [],
+    "excluded_modules": [],
+    "youtube_key": "",
+    "open_weather_api_key": ""
+}
+```
+
+Meido requires a Discord token and a PostgreSQL connection. The shard count
+defaults to one and must be positive. The other fields are optional.
+`DISCORD_TOKEN` overrides `token`. The database settings take precedence in this order.
+
+1. `DATABASE_URL`
+2. `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` together
+3. `db_url`
+4. Legacy `connection_string`
+
+The five-variable form keeps the existing `sslmode=disable` setting. A partial
+set fails validation when no `DATABASE_URL` is provided.
+
+Docker runs migrations before connecting the bot. Both use the same resolved
+database URL. When running locally, pass `-migrations internal/database/migrations`
+to enable this step with the `migrate` CLI on your path. Migrations require a
+PostgreSQL URL. Legacy keyword connection strings still work without migrations.
+
+## Configuring Mio gateway intents
 
 Mio defaults to `discordgo.IntentsAllWithoutPrivileged`. Meido requests only
 `IntentsGuilds` and `IntentsDirectMessages` on every shard. It tracks roles
 and channels with member tracking, member chunking and message history disabled.
 Use slash commands or the Apps menu in servers. Meido still receives DMs.
 
-Select an exact mask when building a bot:
+Pass a validated `mio.BotConfig` to the builder to select an exact mask.
 
 ```go
-b := bot.NewBotBuilder(config).
+b, err := bot.NewBotBuilder(cfg.BotConfig).
     WithIntents(discordgo.IntentsGuilds | discordgo.IntentsGuildMessageReactions).
     Build()
+if err != nil {
+    return err
+}
 ```
 
 Direct callers can use
@@ -81,12 +119,15 @@ For an interaction bot that needs guild roles and channels, use the following
 settings before connecting.
 
 ```go
-b := bot.NewBotBuilder(config).
+b, err := bot.NewBotBuilder(cfg.BotConfig).
     WithDefaultHandlers().
     WithIntents(discordgo.IntentsGuilds).
     WithCacheConfig(discord.CacheConfig{TrackRoles: true, TrackChannels: true}).
     WithMemberChunking(false).
     Build()
+if err != nil {
+    return err
+}
 ```
 
 Omitting `WithCacheConfig` preserves existing settings. New sessions keep up to

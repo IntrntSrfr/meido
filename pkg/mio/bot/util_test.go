@@ -10,11 +10,14 @@ import (
 )
 
 func NewTestBot() *Bot {
-	bot := NewBotBuilder(test.NewTestConfig()).
+	bot, err := NewBotBuilder(test.NewTestConfig()).
 		WithDefaultHandlers().
 		WithDiscord(discord.NewTestDiscord(nil, nil, nil)).
 		WithLogger(mio.NewDiscardLogger()).
 		Build()
+	if err != nil {
+		panic(err)
+	}
 	return bot
 }
 

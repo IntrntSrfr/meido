@@ -12,7 +12,6 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/discord/mocks"
-	"github.com/intrntsrfr/meido/pkg/utils"
 )
 
 func TestSessionWrapper_ShardID(t *testing.T) {
@@ -37,9 +36,7 @@ func TestSessionWrapper_State(t *testing.T) {
 func TestNewDiscord(t *testing.T) {
 	token := "Bot asdf"
 	shards := 1
-	conf := utils.NewConfig()
-	conf.Set("token", token)
-	conf.Set("shards", shards)
+	conf := &mio.BotConfig{Token: token, Shards: shards}
 	mockSess := mocks.NewDiscordSession(token, shards)
 
 	logger := mio.NewDiscardLogger()

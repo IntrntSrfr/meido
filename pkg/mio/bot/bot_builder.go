@@ -5,7 +5,6 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	mutils "github.com/intrntsrfr/meido/pkg/mio/utils"
-	"github.com/intrntsrfr/meido/pkg/utils"
 )
 
 type BotBuilder struct {
@@ -16,7 +15,7 @@ type BotBuilder struct {
 	eventHandler *EventHandler
 	eventBus     *mio.EventBus
 
-	config *utils.Config
+	config mio.BotConfig
 	logger mio.Logger
 
 	useDefaultHandlers    bool
@@ -25,7 +24,7 @@ type BotBuilder struct {
 	disableMemberChunking bool
 }
 
-func NewBotBuilder(config *utils.Config) *BotBuilder {
+func NewBotBuilder(config mio.BotConfig) *BotBuilder {
 	return &BotBuilder{
 		config: config,
 		logger: mio.NewDefaultLogger().Named("Mio"),
@@ -69,9 +68,13 @@ func (b *BotBuilder) WithDefaultHandlers() *BotBuilder {
 	return b
 }
 
-func (b *BotBuilder) Build() *Bot {
+func (b *BotBuilder) Build() (*Bot, error) {
+	if err := b.config.Validate(); err != nil {
+		return nil, err
+	}
+
 	if b.discord == nil {
-		b.discord = discord.NewDiscord(b.config.GetString("token"), b.config.GetInt("shards"), b.logger)
+		b.discord = discord.NewDiscord(b.config.Token, b.config.Shards, b.logger)
 	}
 	if b.intents != nil {
 		b.discord.SetIntents(*b.intents)
@@ -110,5 +113,5 @@ func (b *BotBuilder) Build() *Bot {
 		EventBus:      b.eventBus,
 		Config:        b.config,
 		Logger:        b.logger,
-	}
+	}, nil
 }

@@ -16,11 +16,11 @@ type module struct {
 	dmLogChannels []string
 }
 
-func New(b *bot.Bot, logger mio.Logger) bot.Module {
+func New(b *bot.Bot, dmLogChannels []string, logger mio.Logger) bot.Module {
 	logger = logger.Named("Administration")
 	return &module{
 		ModuleBase:    bot.NewModule(b, "Administration", logger),
-		dmLogChannels: b.Config.GetStringSlice("dm_log_channels"),
+		dmLogChannels: dmLogChannels,
 	}
 }
 

@@ -8,13 +8,12 @@ import (
 	"github.com/intrntsrfr/meido/pkg/mio"
 	"github.com/intrntsrfr/meido/pkg/mio/discord"
 	mutils "github.com/intrntsrfr/meido/pkg/mio/utils"
-	"github.com/intrntsrfr/meido/pkg/utils"
 )
 
 type Bot struct {
 	sync.Mutex
 	Discord *discord.Discord
-	Config  *utils.Config
+	Config  mio.BotConfig
 
 	*ModuleManager
 	EventHandler *EventHandler
@@ -64,7 +63,7 @@ func (b *Bot) setApplicationCommands() error {
 }
 
 func (b *Bot) IsOwner(userID string) bool {
-	for _, id := range b.Config.GetStringSlice("owner_ids") {
+	for _, id := range b.Config.OwnerIDs {
 		if id == userID {
 			return true
 		}

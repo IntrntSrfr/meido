@@ -151,7 +151,7 @@ func newStatsSlash(m *module) *bot.ModuleApplicationCommand {
 			AddField("Approx. memberships", fmt.Sprint(memberships), true).
 			AddField("💾 Memory usage", fmt.Sprintf("%v/%v", humanize.Bytes(memory.Alloc), humanize.Bytes(memory.Sys)), true).
 			AddField("🗑️ Garbage collected", humanize.Bytes(memory.TotalAlloc-memory.Alloc), true).
-			AddField("👑 Owner IDs", strings.Join(m.Bot.Config.GetStringSlice("owner_ids"), ", "), true).
+			AddField("👑 Owner IDs", strings.Join(m.Bot.Config.OwnerIDs, ", "), true).
 			AddField("🐞 Bugs", fmt.Sprint(bugs), true)
 		return dac.RespondEmbed(embed.Build())
 	}

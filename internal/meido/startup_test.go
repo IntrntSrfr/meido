@@ -4,15 +4,17 @@ import (
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
-	"github.com/intrntsrfr/meido/pkg/utils"
+	"github.com/intrntsrfr/meido/internal/config"
 	"github.com/stretchr/testify/require"
 )
 
 func TestMeidoGatewaySettings(t *testing.T) {
-	cfg := utils.NewConfig()
-	cfg.Set("shards", 3)
+	cfg := &config.Config{}
+	cfg.Token = "test"
+	cfg.Shards = 3
 
-	meido := New(cfg, nil)
+	meido, err := New(cfg, nil)
+	require.NoError(t, err)
 	sessions := meido.Bot.Discord.Sessions
 	require.Len(t, sessions, 3)
 
