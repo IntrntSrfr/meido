@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"log"
 	"os"
 	"os/exec"
@@ -13,12 +12,18 @@ import (
 	"github.com/intrntsrfr/meido/internal/config"
 	"github.com/intrntsrfr/meido/internal/database"
 	"github.com/intrntsrfr/meido/internal/meido"
+	"github.com/spf13/pflag"
 )
 
 func main() {
-	path := flag.String("config", "config.json", "path to Meido configuration")
-	migrations := flag.String("migrations", "", "run migrations from this directory before startup")
-	flag.Parse()
+	path := pflag.String("config", "config.json", "path to Meido configuration")
+	migrations := pflag.String("migrations", "", "run migrations from this directory before startup")
+	help := pflag.BoolP("help", "h", false, "show this help message")
+	pflag.Parse()
+	if *help {
+		pflag.Usage()
+		return
+	}
 
 	cfg, err := config.Load(*path)
 	if err != nil {
@@ -32,7 +37,7 @@ func main() {
 		}
 
 		log.Print("Running database migrations...")
-		cmd := exec.Command("migrate", "-path", *migrations, "-database", db, "up")
+		cmd := exec.Command("migrate", "--path", *migrations, "--database", db, "up")
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {

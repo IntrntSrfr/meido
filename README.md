@@ -48,7 +48,7 @@ Ideas for other features are more than welcome!
 
 ## Configuration
 
-Meido reads `config.json` from the working directory. Use `-config path/to/config.json`
+Meido reads `config.json` from the working directory. Use `--config path/to/config.json`
 to select another file. Docker Compose mounts `cmd/meido/config.json` into the container.
 
 ```json
@@ -77,7 +77,7 @@ The five-variable form keeps the existing `sslmode=disable` setting. A partial
 set fails validation when no `DATABASE_URL` is provided.
 
 Docker runs migrations before connecting the bot. Both use the same resolved
-database URL. When running locally, pass `-migrations internal/database/migrations`
+database URL. When running locally, pass `--migrations internal/database/migrations`
 to enable this step with the `migrate` CLI on your path. Migrations require a
 PostgreSQL URL. Legacy keyword connection strings still work without migrations.
 

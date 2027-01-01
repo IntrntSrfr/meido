@@ -17,8 +17,8 @@ COPY internal/database/migrations /app/database/migrations
 
 RUN apk add --no-cache curl
 
-RUN curl -fL https://github.com/golang-migrate/migrate/releases/download/v4.20.1/migrate.linux-amd64.tar.gz \
-    | tar -xz -C /usr/local/bin
+RUN curl -f -L https://github.com/golang-migrate/migrate/releases/download/v4.20.1/migrate.linux-amd64.tar.gz \
+    | tar -x -z -C /usr/local/bin
 RUN chmod +x /usr/local/bin/migrate
 
-ENTRYPOINT ["/app/meido", "-migrations", "/app/database/migrations"]
+ENTRYPOINT ["/app/meido", "--migrations", "/app/database/migrations"]
